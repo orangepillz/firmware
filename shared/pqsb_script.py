@@ -432,7 +432,10 @@ def build(material, scratch=None, expected_script=None):
     commitments = [value for row in material.commitments for value in row] + list(material.aux_commitments)
     if any(type(value) is not bytes or len(value) != 20 for value in commitments):
         raise ValueError('commitments must be twenty public bytes')
-    if len(set(commitments)) != len(commitments):
+    # Sort only this temporary public-reference list. A second hash set costs
+    # several KiB and fragments the heap while validating Legacy change.
+    commitments.sort()
+    if any(commitments[i] == commitments[i-1] for i in range(1, len(commitments))):
         raise ValueError('repeated vault commitment')
     if construction == 'legacy' and any(derivation._strict_der(value) for value in commitments):
         raise ValueError('legacy commitment must not be a DER signature')
