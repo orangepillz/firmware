@@ -171,11 +171,13 @@ def _identity(account):
 def _script_label(script):
     import chains
     import ngu
-    try:
-        return chains.current_chain().render_address(script)
-    except ValueError:
+    # The ordinary renderer includes unknown scripts in its error string. A
+    # near-10 KiB Legacy script must not allocate that large exception merely
+    # to select its fingerprint display.
+    if len(script) not in (22, 23, 25, 34):
         # Bare Legacy PQSB has no payment address. Never present a hash as one.
         return 'Bare PQSB script (no address)\nSHA256:\n' + _hex(ngu.hash.sha256s(script))
+    return chains.current_chain().render_address(script)
 
 
 async def _review(operation):
