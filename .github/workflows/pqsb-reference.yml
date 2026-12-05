@@ -1,0 +1,30 @@
+name: PQSB reference contract
+on:
+  push:
+    paths: ['tools/pqsb/**', 'testing/pqsb/**', '.github/workflows/pqsb-reference.yml']
+  pull_request:
+    paths: ['tools/pqsb/**', 'testing/pqsb/**', '.github/workflows/pqsb-reference.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13.1'
+      - name: Obtain exact reference
+        run: |
+          git clone https://github.com/EspressoSystems/PQSB.git "$RUNNER_TEMP/pqsb-reference"
+          git -C "$RUNNER_TEMP/pqsb-reference" checkout --detach 944bc932151ea61bfd4774b6855a36a2b96b62bb
+      - name: Build pinned consensus verifier
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          cd "$RUNNER_TEMP/pqsb-reference/pqai-btc-everything/implementation-app/verifier"
+          cargo +1.96.0 build --release --locked
+      - name: Check reference contract and consensus scripts
+        run: python tools/pqsb/reference.py --reference "$RUNNER_TEMP/pqsb-reference" --consensus
