@@ -42,6 +42,17 @@ def reference_tx(tx):
 
 
 class CryptoTests(unittest.TestCase):
+    def test_nonadjacent_and_cross_pool_duplicate_commitments_rejected(self):
+        for legacy in (False, True):
+            material, _ = self.material(legacy=legacy)
+            material.commitments[-1][-1] = material.commitments[0][0]
+            with self.assertRaisesRegex(ValueError, 'repeated vault commitment'):
+                S.build(material)
+        material, _ = self.material(legacy=True)
+        material.aux_commitments[-1] = material.commitments[0][0]
+        with self.assertRaisesRegex(ValueError, 'repeated vault commitment'):
+            S.build(material)
+
     def test_public_reconstruction_wipes_secrets_before_building(self):
         material, vector = self.material(legacy=True)
         original = S.build
