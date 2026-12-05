@@ -37,7 +37,7 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 
 | PR | Increment | Acceptance gate | Link / review / merge |
 | --- | --- | --- | --- |
-| 1 | Reproducible foundation and reference harness | Unchanged Q baseline built or precise environment blocker; pinned deterministic harness; integration map | In progress; no PR yet |
+| 1 | Reproducible foundation and reference harness | Unchanged Q baseline built or precise environment blocker; pinned deterministic harness; integration map | [PR 1](https://github.com/orangepillz/firmware/pull/1); independent review in progress |
 | 2 | Security architecture and bounded native search feasibility | Reviewed secret boundary; executable prototype; measured memory, size, cancellation and throughput, clearly distinguishing host and Q | Pending PR 1 |
 | 3 | Device-owned secrets and durable one-time vault state | Fault-injection coverage; exact request reservation before disclosure; fail-closed restoration | Pending PR 2 |
 | 4 | Crypto engine and independent transaction authorization | Both constructions; reference vectors; malformed-spend rejection; Q target fit | Pending PR 3 |
@@ -106,10 +106,10 @@ work. Q throughput remains unmeasured.
   using pinned `verifier/Cargo.lock` (`bitcoinconsensus 0.106.0+26.0`).
 - Reference `tests/run.py`: 0 failed, 0 skipped after solver build; pins suite: 0 failed.
   Focused harness: 9 passed with required consensus verification. See [baseline.md](baseline.md).
-- Recursive firmware clone is in progress. Do not build or record submodule pins
-  until it finishes; intermediate checked-out submodule HEADs may differ.
+- Recursive firmware clone completed: all 197 submodule HEADs match gitlinks.
+  Unchanged Q and simulator builds passed; see the baseline record.
 - Docker CLI exists but daemon is stopped (`Cannot connect to the Docker daemon`).
-  Native build environment investigation continues.
+  Native ARM GNU 15.3.Rel2 build and development signature verification passed.
 - Q search speed, durable non-rollback state, implementation provenance, complete
   simulator workflows and final firmware artifact are unresolved acceptance gates.
 
