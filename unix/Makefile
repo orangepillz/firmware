@@ -17,6 +17,11 @@ MAKE_ARGS = -j 4 VARIANT=coldcard-mpy VARIANT_DIR=$(PWD)/variant CC_TOP=$(CC_TOP
 all:
 	cd $(PORT_TOP) && $(MAKE) $(MAKE_ARGS)
 
+# Test-only frozen UI for bounded-heap Q integration. Default simulator unchanged.
+frozen-q-ui:
+	cd $(PORT_TOP) && $(MAKE) $(MAKE_ARGS) BUILD=build-coldcard-pqsb-frozen \
+		PROG=coldcard-mpy-pqsb-frozen FROZEN_MANIFEST=$(CC_TOP)/testing/pqsb/frozen_ui_manifest.py
+
 clean:
 	cd $(PORT_TOP) && $(MAKE) $(MAKE_ARGS) clean
 

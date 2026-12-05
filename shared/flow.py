@@ -484,11 +484,17 @@ EmptyWallet = [
     ShortcutItem(KEY_QR, predicate=version.has_qr, f=scan_any_qr, arg=(True, False)),
 ]
 
+async def pqsb_menu(*args):
+    from pqsb_ux import main
+    await main()
+
+
 # In operation, normal system, after a good PIN received.
 # - key shortcuts in place for all items that will be shown on Q
 NormalSystem = [
     #         xxxxxxxxxxxxxxxx
     MenuItem('Ready To Sign', f=ready2sign, shortcut='r'),
+    MenuItem('PQSB', f=pqsb_menu, predicate=version.has_qwerty),
     MenuItem('Passphrase', menu=start_b39_pw, predicate=word_based_seed, shortcut='p'),
     MenuItem('Scan Any QR Code', predicate=version.has_qr,
          shortcut=KEY_QR, f=scan_any_qr, arg=(False, True)),
@@ -569,6 +575,7 @@ HobbledAdvancedMenu = [
 HobbledTopMenu = [
     #         xxxxxxxxxxxxxxxx
     MenuItem('Ready To Sign', f=ready2sign, shortcut='r'),
+    MenuItem('PQSB', f=pqsb_menu, predicate=version.has_qwerty),
     MenuItem('Passphrase', menu=start_b39_pw, predicate=sssp_allow_passphrase, shortcut='p'),
     MenuItem('Scan Any QR Code', predicate=version.has_qr, f=scan_any_qr, arg=(False, True),
              shortcut=KEY_QR),

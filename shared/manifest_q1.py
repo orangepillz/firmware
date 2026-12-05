@@ -18,6 +18,8 @@ freeze_as_mpy('', [
 	'pqsb_crypto.py',
 	'pqsb_psbt.py',
 	'pqsb_signer.py',
+	'pqsb_ux.py',
+	'pqsb_transport.py',
 	'scanner.py',
 	'st7788.py',
 	'teleport.py',

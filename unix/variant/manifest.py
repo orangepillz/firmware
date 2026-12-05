@@ -12,6 +12,7 @@ freeze_as_mpy('', [
 	'sim_scanner.py',
 	'sim_nfc.py',
 	'sim_psram.py',
+	'sim_pqsb.py',
 	'sim_quickstart.py',
 	'sim_secel.py',
 	'sim_se2.py',

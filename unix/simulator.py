@@ -855,7 +855,9 @@ Q1 specials:
     if is_headless:
         display_w = os.open('/dev/null', os.O_RDWR)
         led_w = os.open('/dev/null', os.O_RDWR)
-        data_r = os.open('/dev/null', os.O_RDWR)
+        # Keep a live empty pipe: /dev/null returns immediate EOF and the Q
+        # scanner model would endlessly enqueue empty scans while scanning.
+        data_r, data_w = os.pipe()
         pass_fds = [display_w, "-1", led_w, data_r]
     else:
         display_r, display_w = os.pipe()      # fancy OLED display
@@ -901,7 +903,7 @@ Q1 specials:
     # unix
     cwd = os.getcwd()
     # abs paths
-    cc_mpy = os.path.join(cwd, "coldcard-mpy")
+    cc_mpy = os.environ.get('COLDCARD_SIM_BINARY', os.path.join(cwd, "coldcard-mpy"))
     sim_boot = os.path.join(cwd, "sim_boot.py")
 
     log_base_dir = "/tmp"
@@ -923,7 +925,8 @@ Q1 specials:
     else:
         os.chdir('./work')
 
-    cc_cmd = [cc_mpy, '-X', 'heapsize=9m', '-i', sim_boot] + [str(i) for i in pass_fds] \
+    sim_heap = os.environ.get('COLDCARD_SIM_HEAP', '9m')
+    cc_cmd = [cc_mpy, '-X', 'heapsize='+sim_heap, '-i', sim_boot] + [str(i) for i in pass_fds] \
                         + metal_args + scan_args + sys.argv[1:] + [socket_path]
 
     if is_headless:

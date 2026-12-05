@@ -40,6 +40,9 @@ if '--sflash' not in sys.argv:
         nvstore.SettingsObject.load = _monkey_load
         nvstore.SettingsObject.save = _monkey_save
 
+if '--pqsb-model' in sys.argv:
+    import sim_pqsb
+
 if '--early-usb' in sys.argv:
     from usb import enable_usb
     enable_usb()
@@ -49,6 +52,8 @@ import mk4
 import sim_mk4
 import sim_battery
 import sim_psram
+if '--pqsb-model' in sys.argv:
+    sim_pqsb.enable_external_psram()
 import sim_vdisk
 
 if sys.argv[-1] != '-q':

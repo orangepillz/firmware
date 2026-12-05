@@ -223,7 +223,7 @@ class QRScanner:
         # prevent scanning magic QR to affect settings
         await self.txrx('S_CMD_0000')         # close setting codes
             
-    async def scan_once(self):
+    async def scan_once(self, collector=None):
         # Blocks until something is scanned. Returns it as string
         # - will keep scanning if BBRq detected
         # - updates UX via BBQrState.collect() while BBQr is being received
@@ -248,8 +248,9 @@ class QRScanner:
         else:
             return 'Scanner missing!'
 
-        storage = BBQrPsramStorage()
-        bbqr = BBQrState(storage)
+        # Optional dedicated collector enforces protocol-specific bounds before
+        # assembly/decompression. Default callers keep ordinary BBQr behavior.
+        bbqr = collector if collector is not None else BBQrState(BBQrPsramStorage())
 
         async with self.lock: 
             self.busy_scanning = True
