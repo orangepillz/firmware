@@ -169,7 +169,9 @@ The 16-record model passes at a 512 KiB heap with the maximum 64,122-byte result
 and subsequent carry-forward (sampled allocation 486,592 bytes, minimum sampled
 free 31,552 bytes). The file-backed model charges no fake flash bytes to the heap.
 These are sampled host-model figures, not exact peaks or physical Q UI headroom;
-roughly 31 KiB is narrow and fragmentation-sensitive. Admission with the complete signer
+an independent review run of the same maximum-result test sampled only 6,304
+bytes free (511,840 bytes allocated). Available headroom is therefore strongly
+runtime/path/fragmentation-sensitive, not a guaranteed 31 KiB allowance. Admission with the complete signer
 and PSBT payloads remains an F4 integration gate. Memory failure after an SE
 transition can strand authority just like a failed flash commit; this availability
 limitation must not be hidden.
