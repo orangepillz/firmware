@@ -125,7 +125,7 @@ output rejection, fresh-intent rejection, device replay rejection and byte-exact
 read-only result re-export passed. Search took 3.896 seconds on the host including
 test pause/resume; the complete run took 35.849 seconds. Collected GC samples after
 commit were 315,072 bytes allocated / 203,008 free, not a peak measurement or Q
-hardware performance claim. An actual Q build passed with text 1,273,924, data 188
+hardware performance claim. An actual Q build passed with text 1,274,224, data 188
 and BSS 27,484 bytes; final development-signed artifacts remain F7 work.
 
 The ordinary simulator compiles shared source into a 9 MiB heap. For a separate

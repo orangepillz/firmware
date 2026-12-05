@@ -224,6 +224,34 @@ class Layout:
     pass
 
 
+class _PublicMaterial:
+    """Public projection for script reconstruction after secret buffers are wiped."""
+    closed = False
+
+    def __init__(self, material):
+        self.coordinates = material.coordinates
+        self.commitments = material.commitments
+        self.aux_commitments = material.aux_commitments
+        self.key = material.public_key()
+
+    def public_key(self):
+        return self.key
+
+
+def build_from_root(root, coordinates, scratch=None, expected_script=None):
+    # Admission needs public commitments, not live opening/scalar buffers while
+    # constructing the large Legacy symbolic stack. Own and wipe the temporary
+    # material before building; signing derives its own material after approval.
+    material = derivation.derive(root, coordinates)
+    try:
+        public = _PublicMaterial(material)
+    finally:
+        material.close()
+    del material
+    gc.collect()
+    return build(public, scratch=scratch, expected_script=expected_script)
+
+
 def _segwit(commitments, pub, lengths, pins, scratch=None, expected=None):
     gates, size = len(lengths), len(commitments)
     labels = [('cosign',)]

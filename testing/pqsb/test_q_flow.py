@@ -48,6 +48,32 @@ def run(args):
     store=Store(output/'watch.sqlite')
     flags=['--set','chain='+('BTC' if args.network=='main' else 'XRT')]
     with QSimulator(args.python,output/'simulator.log',flags) as q:
+        if args.trace_errors:
+            # Diagnostic-only constructor wrapper: traceback locations, never
+            # request bytes, roots, scalars, locals or exception frame contents.
+            q.execute('''
+import pqsb_signer
+def trace_method(method):
+    def checked(self, *args):
+        try:
+            return method(self, *args)
+        except BaseException as exc:
+            import sys
+            sys.print_exception(exc)
+            raise
+    return checked
+pqsb_signer.Signing.approve = trace_method(pqsb_signer.Signing.approve)
+pqsb_signer.Signing.prepare_commit = trace_method(pqsb_signer.Signing.prepare_commit)
+def trace_signing(raw, factory=pqsb_signer.Signing):
+    try:
+        return factory(raw)
+    except BaseException as exc:
+        import sys
+        sys.print_exception(exc)
+        raise
+pqsb_signer.Signing = trace_signing
+''')
+            evidence['diagnostic_signing_wrappers']=True
         def story(text):
             def ready():
                 current='\n'.join(q.story())
@@ -69,6 +95,7 @@ def run(args):
             q.execute('global gc; import gc; gc.collect()')
             evidence['stages'][label]=dict(elapsed_seconds=round(time.monotonic()-started,3),
                 heap_allocated=q.value('gc.mem_alloc()'),heap_free=q.value('gc.mem_free()'))
+            (output/'progress.json').write_text(json.dumps(dict(status='running', evidence=evidence),indent=2)+'\n')
         def save_then_capture(kind,label):
             # Enter with the actual output chooser visible. SD establishes length,
             # then independent native LCD pixels must decode to exactly these bytes.
@@ -211,6 +238,7 @@ def main():
     p.add_argument('--network',choices=('main','regtest'),default='regtest')
     p.add_argument('--search-timeout',type=int,default=1800)
     p.add_argument('--output',type=Path)
+    p.add_argument('--trace-errors',action='store_true',help='test-only signing-stage tracebacks; adds small diagnostic heap overhead')
     args=p.parse_args()
     print(json.dumps(run(args),indent=2))
 

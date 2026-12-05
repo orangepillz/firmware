@@ -42,6 +42,21 @@ def reference_tx(tx):
 
 
 class CryptoTests(unittest.TestCase):
+    def test_public_reconstruction_wipes_secrets_before_building(self):
+        material, vector = self.material(legacy=True)
+        original = S.build
+        def checked(public, **kwargs):
+            self.assertTrue(material.closed)
+            self.assertTrue(all(not any(s) for row in material.scalars for s in row))
+            self.assertTrue(all(not any(s) for s in material.auxiliary))
+            self.assertFalse(any(material.cosigner))
+            for field in ('scalars', 'auxiliary', 'cosigner'):
+                self.assertFalse(hasattr(public, field))
+            return original(public, **kwargs)
+        with patch.object(D, 'derive', return_value=material), patch.object(S, 'build', side_effect=checked):
+            layout = S.build_from_root(ROOT, bytes.fromhex(vector['coordinates_hex']))
+        self.assertEqual(layout.script.hex(), vector['script_hex'])
+
     def material(self, legacy=False, profile=None, network='regtest'):
         vector = next(v for v in V['vectors'] if (v['construction']=='legacy') == legacy
                       and v['network']==network and (profile is None or v['profile']==profile))
@@ -60,6 +75,8 @@ class CryptoTests(unittest.TestCase):
                     with patch.object(D.Material, 'public_vault', side_effect=AssertionError('full public export during build')):
                         layout = S.build(material)
                     self.assertEqual(layout.script.hex(),vector['script_hex'])
+                    projected = S.build_from_root(ROOT, bytes.fromhex(vector['coordinates_hex']))
+                    self.assertEqual(projected.script, layout.script)
                     scratch = bytearray(10000)
                     rebuilt = S.build(material, scratch=scratch, expected_script=layout.script)
                     self.assertIs(rebuilt.script, layout.script)

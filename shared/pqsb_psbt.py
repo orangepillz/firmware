@@ -396,7 +396,7 @@ def validate(raw, state, root, network, scratch=None):
     active BIP39 context. Neither parameter is accepted from transport metadata.
     """
     import pqsb_derive as derive
-    from pqsb_script import build
+    from pqsb_script import build_from_root
     if type(raw) is not bytes or len(raw) > MAX_REQUEST_BYTES:
         raise ValueError('PQSB request exceeds device admission limit')
     if network not in derive.NETWORKS:
@@ -423,12 +423,7 @@ def validate(raw, state, root, network, scratch=None):
     gc.collect()
     if scratch is None:
         scratch = bytearray(10000)
-    material = derive.derive(root, coords)
-    try:
-        layout = build(material, scratch=scratch)
-    finally:
-        material.close()
-    del material
+    layout = build_from_root(root, coords, scratch=scratch)
     txid, (amount, funding_script) = funding_output(inp[b'\x00'], int.from_bytes(tx['prevout'][32:], 'little'))
     if txid != tx['prevout'][:32] or not amount or funding_script != layout.script_pubkey:
         raise ValueError('funding transaction/outpoint does not match owned vault')
@@ -455,15 +450,10 @@ def validate(raw, state, root, network, scratch=None):
                 raise ValueError('input vault cannot receive its own change')
             _owned(state, wid, change_coords, root, change=True)
             gc.collect()
-            material = derive.derive(root, change_coords)
-            try:
-                change_layout = build(material, scratch=scratch,
-                                      expected_script=script if values[1] == 'legacy' else None)
-                if script != change_layout.script_pubkey:
-                    raise ValueError('fake PQSB change script')
-            finally:
-                material.close()
-            del material
+            change_layout = build_from_root(root, change_coords, scratch=scratch,
+                                           expected_script=script if values[1] == 'legacy' else None)
+            if script != change_layout.script_pubkey:
+                raise ValueError('fake PQSB change script')
             change = change_coords
             kind = 'pqsb-change'
         else:
