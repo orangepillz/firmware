@@ -1,8 +1,9 @@
 # PQSB for COLDCARD Q: execution record
 
 Status: firmware F1–F4 and companion C0–C2 are merged. F5 adds the Q menus,
-review/PIN lifecycle and bounded BBQr scanner/display; full integration validation
-and independent review are in progress. F6 live-chain acceptance and F7 final
+review/PIN lifecycle and bounded BBQr scanner/display; both full constrained-heap
+GUI workflows and independent code review pass. Final hosted checks and merge
+remain pending. F6 live-chain acceptance and F7 final
 artifacts remain outstanding. Original acceptance requirements are preserved
 in [requirements.md](requirements.md). The [deterministic wallet / watch-only /
 PSBT / BBQr amendment](amendment-deterministic-watch-only.md) supersedes conflicting
@@ -57,7 +58,7 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 | 2 | Security architecture and bounded native search feasibility | Reviewed secret boundary; executable prototype; measured memory, size, cancellation and throughput, clearly distinguishing host and Q | [PR 2](https://github.com/orangepillz/firmware/pull/2) merged `5063e334`; CLEAN review of `9f37b205`; native/reference tests and Q/simulator builds passed |
 | 3 | Deterministic BIP39 derivation, finite public export and durable signing state | Cross-implementation vectors; context separation; exact result commit; fail-closed recovery | [PR 3](https://github.com/orangepillz/firmware/pull/3) merged `25551681`; CLEAN review of `8d8da1d6`; 43 host tests, native vectors/model, Q build, three-chain simulator and hosted checks passed; see [authority.md](authority.md) |
 | 4 | Crypto engine, PQSB PSBT parsing and independent authorization | Both constructions; real PSBT field preservation/finalization; reject fake change and invalid search edits; Q target fit | [PR 4](https://github.com/orangepillz/firmware/pull/4) merged `f48fdd15`; CLEAN review of `4feb059b`; both native signing lifecycles at 512 KiB, all 26 crypto vectors, Q build and hosted checks passed |
-| 5 | Q flow and required BBQr send/receive | Actual type P PSBT scans and signed P/T export, bounded multipart handling; microSD fallback; progress/resume | Current `pqsb/05-q-flow-bbqr`; see [Q workflow](q-workflow.md) |
+| 5 | Q flow and required BBQr send/receive | Actual type P PSBT scans and signed P/T export, bounded multipart handling; microSD fallback; progress/resume | [PR 5](https://github.com/orangepillz/firmware/pull/5); CLEAN code review at `7e8a9da2`; full SegWit/Legacy frozen 512 KiB GUI, offline mainnet SegWit, focused suites, consensus and Q build pass; see [Q workflow](q-workflow.md). Final hosted checks/merge pending |
 | 6 | Joint regtest, adversarial and wallet regressions | Deterministic recovery -> public import -> funding discovery -> PSBT -> actual BBQr -> Q signing -> reconciliation -> Core acceptance/mining; irreversible state | Pending PR 5 and companion C2 |
 | 7 | Mainnet offline verification and Q artifact | Complete network handling, development-signed Q artifact with provenance/hash, usage and recovery docs | Pending PR 6 |
 
