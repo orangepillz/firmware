@@ -146,6 +146,17 @@ class DeviceTests(unittest.TestCase):
         with self.assertRaises(ValueError):P.funding_output(raw[:4]+b'\x00\x03'+raw[4:],0)
         with self.assertRaises(ValueError):P.funding_output(witness,1)
 
+    def test_maximum_funding_script_streamed_txid(self):
+        tx = P.parse_unsigned(self.funding)
+        tx['outputs'] = [(100000, b'\x42' * 10000), (1, b'\x51')]
+        raw = P.serialize_unsigned(tx)
+        witness = raw[:4] + b'\x00\x01' + raw[4:-4] + b'\x01\x02xx' + raw[-4:]
+        for wire in (raw, witness):
+            for index in (0, 1):
+                txid, output = P.funding_output(wire, index)
+                self.assertEqual(txid, P._dsha(raw))
+                self.assertEqual(output, tx['outputs'][index])
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--companion',required=True)
     args=parser.parse_args()
