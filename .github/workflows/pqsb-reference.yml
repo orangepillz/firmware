@@ -28,3 +28,11 @@ jobs:
           cargo +1.96.0 build --release --locked
       - name: Check reference contract and consensus scripts
         run: python tools/pqsb/reference.py --reference "$RUNNER_TEMP/pqsb-reference" --consensus
+      - name: Obtain pinned native hash dependency
+        run: |
+          git submodule update --init external/libngu
+          git -C external/libngu submodule update --init libs/cifra
+      - name: Check bounded native feasibility prototype
+        run: |
+          testing/pqsb/native/build.sh
+          python testing/pqsb/native/test_native.py --reference "$RUNNER_TEMP/pqsb-reference"
