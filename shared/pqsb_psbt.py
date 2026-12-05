@@ -309,9 +309,13 @@ def funding_output(raw, selected):
             raise ValueError('superfluous funding witness serialization')
     locktime = reader.take(4)
     reader.end()
-    stripped = (version + compact(count) + raw[start_inputs:end_inputs]
-                + compact(outputs) + raw[start_outputs:end_outputs] + locktime)
-    return _dsha(stripped), result
+    # Hash the independently parsed non-witness regions without concatenating
+    # another near-10 KiB Legacy funding transaction on the constrained heap.
+    digest = sha256()
+    for part in (version, compact(count), memoryview(raw)[start_inputs:end_inputs],
+                 compact(outputs), memoryview(raw)[start_outputs:end_outputs], locktime):
+        digest.update(part)
+    return ngu.hash.sha256s(digest.digest()), result
 
 
 def _scope(mapping, allowed, own_subtypes, forbidden):
