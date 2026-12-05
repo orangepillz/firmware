@@ -1,9 +1,13 @@
 # PQSB for COLDCARD Q: execution record
 
-Status: foundation in progress. **No device PQSB signing or funding workflow is
+Status: foundation merged; security architecture and feasibility in progress. **No device PQSB signing or funding workflow is
 implemented or enabled yet.** The reference harness is development tooling, not
 a hardware-wallet implementation. Original acceptance requirements are preserved
-in [requirements.md](requirements.md).
+in [requirements.md](requirements.md). The [deterministic wallet / watch-only /
+PSBT / BBQr amendment](amendment-deterministic-watch-only.md) supersedes conflicting
+original options: BIP39 deterministic recovery, genuine PSBT and two-way BBQr are
+required; microSD remains a fallback. No extra secret salt or device-only vault
+entropy is permitted.
 
 ## Sources and base
 
@@ -15,7 +19,10 @@ in [requirements.md](requirements.md).
   `7ac5d98acf5afe14b1cd53a4dc534e179521dcf2`, and boot failure handling
   `b902f91d0e231c3648d09daf0d3d5c28b57754cf`.
   Preserve the upstream entropy advisory and RNG build checks.
-- Reference: https://github.com/EspressoSystems/PQSB at
+- Companion fork: https://github.com/orangepillz/PQSB; extend the existing
+  `pqai-btc-everything/implementation-app/tools/pqsb_app.py` and supporting modules.
+  Keep `../pqsb-reference` pristine for differential checks; use `../pqsb` for edits.
+- Reference and selected companion upstream base: https://github.com/EspressoSystems/PQSB at
   `944bc932151ea61bfd4774b6855a36a2b96b62bb`.
   Use `pqai-btc-everything/implementation-app`, including its pins construction,
   security document, paper source, tests, and public transaction fixtures.
@@ -29,7 +36,8 @@ in [requirements.md](requirements.md).
 
 ## PR sequence and gates
 
-Each row depends on the preceding merged prerequisite. PRs use dedicated branches,
+Firmware rows depend on preceding firmware prerequisites; companion dependencies
+are explicit below. Every PR in either fork uses dedicated branches,
 complete diff inspection, applicable tests, and the installed `gh-process-pr`
 workflow: isolated review worktree, independent read-only reviewer, fixes and
 re-review to CLEAN, current-base validation, SHA-guarded push and rebase merge.
@@ -37,13 +45,28 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 
 | PR | Increment | Acceptance gate | Link / review / merge |
 | --- | --- | --- | --- |
-| 1 | Reproducible foundation and reference harness | Unchanged Q baseline built or precise environment blocker; pinned deterministic harness; integration map | [PR 1](https://github.com/orangepillz/firmware/pull/1); independent review in progress |
-| 2 | Security architecture and bounded native search feasibility | Reviewed secret boundary; executable prototype; measured memory, size, cancellation and throughput, clearly distinguishing host and Q | Pending PR 1 |
-| 3 | Device-owned secrets and durable one-time vault state | Fault-injection coverage; exact request reservation before disclosure; fail-closed restoration | Pending PR 2 |
-| 4 | Crypto engine and independent transaction authorization | Both constructions; reference vectors; malformed-spend rejection; Q target fit | Pending PR 3 |
-| 5 | Q flow and public-data companion tool | Full microSD flow in simulator; bounded formats; progress and safe resume | Pending PR 4 |
-| 6 | Regtest, adversarial and wallet regressions | Actual device code exercised through funding, review, search, export, Core validation and mining | Pending PR 5 |
+| 1 | Reproducible foundation and reference harness | Unchanged Q baseline built or precise environment blocker; pinned deterministic harness; integration map | [PR 1](https://github.com/orangepillz/firmware/pull/1) merged `6c8b1e21`; CLEAN review of `4720a0ed`, local and hosted tests passed |
+| 2 | Security architecture and bounded native search feasibility | Reviewed secret boundary; executable prototype; measured memory, size, cancellation and throughput, clearly distinguishing host and Q | In progress on merged PR 1 |
+| 3 | Deterministic BIP39 derivation, finite public export and durable signing state | Cross-implementation vectors; context separation; exact request reservation; fail-closed recovery | Pending PR 2 and shared protocol spec |
+| 4 | Crypto engine, PQSB PSBT parsing and independent authorization | Both constructions; real PSBT field preservation/finalization; reject fake change and invalid search edits; Q target fit | Pending PR 3 |
+| 5 | Q flow and required BBQr send/receive | Actual type P PSBT scans and signed P/T export, bounded multipart handling; microSD fallback; progress/resume | Pending PR 4 and companion C2 |
+| 6 | Joint regtest, adversarial and wallet regressions | Deterministic recovery -> public import -> funding discovery -> PSBT -> actual BBQr -> Q signing -> reconciliation -> Core acceptance/mining; irreversible state | Pending PR 5 and companion C2 |
 | 7 | Mainnet offline verification and Q artifact | Complete network handling, development-signed Q artifact with provenance/hash, usage and recovery docs | Pending PR 6 |
+
+### Companion sequence and authoritative protocol
+
+| PR | Repository / ownership | Acceptance and dependencies | Status |
+| --- | --- | --- | --- |
+| C0 | PQSB: authoritative versioned protocol and interoperability vectors | Exact seed-rooted sampling/shuffle/rejection; public finite-batch format; PSBTv0 PQSB proprietary keys at global/input/output scope; request/search binding; BBQr limits | Follows firmware PR 2; needed by firmware PR 3/C1 |
+| C1 | PQSB: public wallet import, persistence, allocation, chain tracking | Multiple named watch-only wallets, finite receive/change pools, backup/merge/rescan, local Core RPC kept server-side, pending/confirmed/conflicted/reorg semantics; no secret flow invocation | Depends C0 and firmware public exports |
+| C2 | PQSB: PSBT builder, BBQr animation/camera and result reconciliation | Genuine PSBT bytes as type P, returned P/T, supported-input and change checks, Legacy funding PSBT, bounded codec and real rendered-frame tests | Depends C1 and firmware PR 4 |
+
+The authoritative specification will live in the PQSB fork under
+`pqai-btc-everything/implementation-app/docs/coldcard-protocol/`; firmware will
+pin its commit and fixture hashes. No independent competing format definitions.
+Record compatible commit pairs and dependent PR URLs before calling integration
+complete. Current compatible baseline pair: firmware `6c8b1e21` / reference
+`944bc932151ea61bfd4774b6855a36a2b96b62bb` (reference tests only; no wallet interoperability yet).
 
 ## Concrete integration points
 
@@ -55,14 +78,14 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 - `shared/chains.py`: `BTC` / `BitcoinMain`, `XRT` / `BitcoinRegtest`, `bc` / `bcrt`.
   Bind network to vault and request even though transactions alone do not identify it.
 - `shared/seed.py:generate_seed`, `shared/stash.py`, `shared/pincodes.py`:
-  entropy, active secret context and cleanup. Never root PQSB secrets only in a
+  active BIP39 binary-seed access, context and cleanup. Never root PQSB secrets only in a
   potentially exposed elliptic-curve private scalar.
 - `shared/nvstore.py`, `shared/sflash.py`, `shared/backups.py`: persistence and
   recovery audit. Encrypted settings and an unused flag do not prove non-disclosure.
 - `shared/flow.py`, `shared/actions.py`, `shared/ux_q1.py`, `shared/files.py`:
-  entry points, independent approval and required microSD transport.
-- `shared/bbqr.py`, `shared/scanner.py`: optional transports, only after explicit
-  payload-limit and real transport tests.
+  entry points, independent approval and microSD PSBT fallback.
+- `shared/bbqr.py`, `shared/scanner.py`: required PSBT BBQr input and signed-result
+  output, including real encoding/decoding and bounded multipart/decompression tests.
 - `unix/variant`, `unix/simulator.py --q1`, `testing`: simulator and regression
   infrastructure. Simulator success does not establish physical timing or QR behavior.
 
@@ -74,6 +97,11 @@ Upstream `qsb2/solver.py` exports scalars and signed scalar tables; Legacy solve
 jobs and scalar-derived prefilters are also secret. An ordinary ECDSA cosigner
 does not justify exposing these materials.
 
+Derive vault secrets solely from the active BIP39 binary seed and documented
+public coordinates with versioned hash domains; preserve historical derivations.
+Public exports contain finite indexed receive/change pools, never seed/xprv/root,
+openings, secret tables, pin tags or solver jobs. The companion is watch-only.
+
 Before any spend-enabling output, commit an immutable authorized request and the
 exact result or disclosure reservation. Only identical result re-export is safe;
 fee replacement is a distinct disclosure. Generic settings are insufficient:
@@ -84,7 +112,9 @@ multiple devices require explicit state semantics and fault tests before signing
 Independently validate funding bytes/outpoint/value/script, recipients, fees,
 change, network context and parameters on Q. Recompute digests and verify search
 results, exact DER lengths, pins, indexes and arrangement cutoff. Preserve normal
-PSBT checks; use a separate exchange format if PSBT cannot represent the workflow.
+PSBT checks. Genuine PSBTv0 is required: standard UTXO/transaction/finalization fields
+plus versioned namespaced proprietary metadata at every necessary scope. Do not
+encode JSON as PSBT or put witnesses into ECDSA partial-signature fields.
 
 ## Intended support (not yet implemented)
 
@@ -102,6 +132,12 @@ work. Q throughput remains unmeasured.
 
 ## Evidence and open gates
 
+See [security-architecture.md](security-architecture.md) for the amended boundary
+and unresolved authority/recovery policy, and [feasibility.md](feasibility.md)
+for executable native evidence. PR 2 is a research increment; it does not satisfy
+the production signing gates merely by compiling.
+
+
 - Reference verifier: `cargo build --release --locked` passed on the local host
   using pinned `verifier/Cargo.lock` (`bitcoinconsensus 0.106.0+26.0`).
 - Reference `tests/run.py`: 0 failed, 0 skipped after solver build; pins suite: 0 failed.
@@ -110,6 +146,12 @@ work. Q throughput remains unmeasured.
   Unchanged Q and simulator builds passed; see the baseline record.
 - Docker CLI exists but daemon is stopped (`Cannot connect to the Docker daemon`).
   Native ARM GNU 15.3.Rel2 build and development signature verification passed.
+- Native feasibility: 8 tests / 17,232 predicate comparisons passed; optional
+  simulator bridge smoke passed; opt-in Q build and RNG checks passed. Default
+  Q build excludes the probe. Full search and physical Q performance are unmeasured.
+- Deterministic recovery cannot establish missing disclosure history. Authority
+  enrollment/transfer and journal-loss behavior require reviewed policy before
+  production signing; no fresh-seed-only restriction is treated as accepted.
 - Q search speed, durable non-rollback state, implementation provenance, complete
   simulator workflows and final firmware artifact are unresolved acceptance gates.
 
