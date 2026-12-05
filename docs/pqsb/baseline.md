@@ -75,16 +75,54 @@ Initial environment blockers, reproduced without changing source:
    ABI objects (`_popcountsi2.o`, `_udivmoddi4.o`). A proper ARM embedded hard-float
    multilib toolchain is required; do not suppress this linker error.
 
-Toolchain replacement validation is in progress. No Q artifact is claimed by this
-record yet. Future signing must explicitly use development key 0, preserve firmware
-warnings and run `rng-code-check`; never flash automatically.
+The replacement ARM GNU Toolchain 15.3.Rel2 (GCC 15.3.1 20260627) built the
+unchanged Q successfully, including `rng-code-check`. The official macOS ARM64
+package SHA256 is `779972fa545f738bfbba2ff0ae44d5ad7510b00cfb414702974844ba625412f3`.
+It was extracted into the workspace using `pkgutil --expand-full`, without
+replacing the system compiler. Preserve the failed build directory separately,
+then rebuild from a fresh `build-COLDCARD_Q1` directory with this toolchain first
+on PATH and the same environment CFLAGS_EXTRA above.
+
+ELF: text 1,175,200 bytes; data 188; bss 27,484. These are link-time section sizes,
+not measured peak runtime memory. `make -f Q1-Makefile firmware-signed.dfu` and
+`signit check firmware-signed.bin` passed: key 0, Q1 compatibility, correct ECDSA
+signature. The resulting baseline DFU is 1,179,957 bytes, SHA256
+`da4231f5768519eaf980c38436adef6c7075904e4e938925a2aa5b62c2d8a3eb`.
+The signed BIN is 1,179,648 bytes, SHA256
+`f8a8fc529e227aff1a31afe04d9bf30b8fc2c9107e0ac738e815061b2a28074c`.
+Signature timestamp: 2026-12-05 18:37:38 UTC. Signing embeds a current timestamp;
+these are recorded artifact hashes, not a promise of bit-identical signed rebuilds.
+Artifacts are retained locally under the task workspace's `artifacts/baseline/`.
+They contain no PQSB feature and must not be presented as the final requested
+firmware. No hardware was flashed and no release was published.
 
 ## Simulator
 
 The unchanged simulator compiles successfully with the documented Clang flags
 above and `PKG_CONFIG_PATH=/opt/homebrew/opt/libffi/lib/pkgconfig` on this host.
 Without that pkg-config path, the vanilla Unix build fails to find `ffi.h`.
-Headless Q startup validation is in progress. GUI, QR camera/scanner transport,
+Headless Q startup and version/chain queries passed on testnet (`XTN`), mainnet
+(`BTC`) and regtest (`XRT`), using isolated synthetic `--eff --segregate` state.
+The simulator reports hardware `q1`; its version is the usual placeholder `5.x.x`.
+Unix-domain socket binding required execution outside the sandbox.
+
+```sh
+cd unix
+export PKG_CONFIG_PATH=/opt/homebrew/opt/libffi/lib/pkgconfig
+make tools CFLAGS_EXTRA="$MPY_CFLAGS"
+# make setup normally creates l-port, l-mpy and coldcard-mpy symlinks.
+make CFLAGS_EXTRA="$MPY_CFLAGS"
+./simulator.py --headless --q1 --eff --segregate --early-usb --mainnet
+# In another terminal, use the socket path printed by that instance:
+ckcc -c /tmp/ckcc-simulator-PID.sock version
+ckcc -c /tmp/ckcc-simulator-PID.sock chain
+# Regtest: replace --mainnet with --set chain=XRT; testnet: omit both.
+```
+
+Runtime packages: PySDL2 0.9.17, Pillow 12.0.0, pyaes 1.6.1, hidapi
+0.14.0.post4 and editable pinned `external/ckcc-protocol`. Simulator binary
+SHA256: `b2c9095b144596bc4fbea244d4547d06c8ec722ca37a4f7f75f9a785dad5ba8f`.
+This validates build/startup/network selection only. Wallet regressions, GUI, QR camera/scanner transport,
 physical Q performance and device power-cut behavior have not been tested.
 
 ## Focused CI
@@ -92,5 +130,5 @@ physical Q performance and device power-cut behavior have not been tested.
 `.github/workflows/pqsb-reference.yml` runs the focused harness with mandatory
 consensus verification, fixed Python and Rust versions, immutable action SHAs,
 the pinned reference SHA, and Cargo's locked dependencies. It does not claim to
-build Q firmware or run the full upstream solver suite. Hosted results must be
-recorded in the plan after the PR is pushed.
+build Q firmware or run the full upstream solver suite. Hosted push and PR checks passed on initial head `3307844b`; updated heads must
+pass again before merge.
