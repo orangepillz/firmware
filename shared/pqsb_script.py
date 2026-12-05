@@ -106,7 +106,35 @@ def dummy_signature(index):
 
 
 class _Labels:
-    # Fixed capacity avoids GC-heap fragmentation from repeated list growth.
+    # Store symbolic identities as immediate integers, avoiding hundreds of
+    # retained tuple allocations for Legacy. These are positions, not secrets.
+    KINDS = ('cosign', 'tag', 'short', 'a', 'sigma', 'b', 'selector', 'pool',
+             'selector-copy', 'opening-copy', 'scalar-index', 'dummy-key',
+             'opening', 'aux-index', 'short-copy', 'b-copy', 'sigma-copy',
+             'commit', 'floor', 'dummy', 'aux-commit', 'null-dummy',
+             'multi-sigma', 'aux-copy', 'selected-dummy', 'multi-short',
+             'm', 'multi-a', 'multi-b', 'n')
+
+    @classmethod
+    def encode(cls, label):
+        if not 1 <= len(label) <= 3:
+            raise ValueError('symbolic label shape')
+        result = cls.KINDS.index(label[0]) << 20
+        for position in range(1, len(label)):
+            value = label[position]
+            if type(value) is not int or not 0 <= value < 1023:
+                raise ValueError('symbolic label index')
+            result |= (value+1) << (10 if position == 1 else 0)
+        return result
+
+    @classmethod
+    def decode(cls, value):
+        result = (cls.KINDS[value >> 20],)
+        component, entry = (value >> 10) & 1023, value & 1023
+        if component: result += (component-1,)
+        if entry: result += (entry-1,)
+        return result
+
     def __init__(self, initial, capacity):
         self.items = [None] * capacity
         self.count = 0
@@ -118,18 +146,26 @@ class _Labels:
 
     def __iter__(self):
         for i in range(self.count):
-            yield self.items[i]
+            yield self.decode(self.items[i])
 
     def index(self, label):
+        encoded = self.encode(label)
         for i in range(self.count):
-            if self.items[i] == label:
+            if self.items[i] == encoded:
                 return i
         raise ValueError('missing symbolic stack item')
+
+    def first(self, kind, component):
+        prefix = self.encode((kind, component))
+        for i in range(self.count):
+            if self.items[i] & ~1023 == prefix:
+                return i
+        raise ValueError('missing symbolic stack component')
 
     def append(self, label):
         if self.count == len(self.items):
             raise ValueError('symbolic stack bound exceeded')
-        self.items[self.count] = label
+        self.items[self.count] = self.encode(label)
         self.count += 1
 
     def pop(self):
@@ -138,7 +174,7 @@ class _Labels:
         self.count -= 1
         value = self.items[self.count]
         self.items[self.count] = None
-        return value
+        return self.decode(value)
 
     def remove(self, label):
         at = self.index(label)
@@ -336,7 +372,7 @@ def _legacy(rows, auxiliary, pub, lengths, subset_sizes, picks=None, subsets=Non
 
     def scalar(component):
         b.move(('scalar-index', component))
-        deepest = min(i for i, label in enumerate(b.stack) if label[0] == 'commit' and label[1] == component)
+        deepest = b.stack.first('commit', component)
         b.integer(len(b.stack)-2-deepest); b.op(MIN)
         chosen = ('commit', component, picks[component])
         selectors[('scalar-index', component)] = b.depth(chosen)-1
