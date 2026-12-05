@@ -1,8 +1,10 @@
 # PQSB for COLDCARD Q: execution record
 
-Status: foundation, architecture, shared protocol and companion C1 merged; device derivation and authority (F3) in progress. **No device PQSB signing or funding workflow is
-implemented or enabled yet.** The reference harness is development tooling, not
-a hardware-wallet implementation. Original acceptance requirements are preserved
+Status: foundation, architecture, shared protocol, companion C1, and device
+derivation/authority (F3) merged. F4 implements the native signing engine and
+internal PSBT authorization lifecycle; validation and independent PR review are
+in progress. **The user-facing Q signing/funding and two-way BBQr workflow is not
+enabled yet.** Original acceptance requirements are preserved
 in [requirements.md](requirements.md). The [deterministic wallet / watch-only /
 PSBT / BBQr amendment](amendment-deterministic-watch-only.md) supersedes conflicting
 original options: BIP39 deterministic recovery, genuine PSBT and two-way BBQr are
@@ -47,8 +49,8 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 | --- | --- | --- | --- |
 | 1 | Reproducible foundation and reference harness | Unchanged Q baseline built or precise environment blocker; pinned deterministic harness; integration map | [PR 1](https://github.com/orangepillz/firmware/pull/1) merged `6c8b1e21`; CLEAN review of `4720a0ed`, local and hosted tests passed |
 | 2 | Security architecture and bounded native search feasibility | Reviewed secret boundary; executable prototype; measured memory, size, cancellation and throughput, clearly distinguishing host and Q | [PR 2](https://github.com/orangepillz/firmware/pull/2) merged `5063e334`; CLEAN review of `9f37b205`; native/reference tests and Q/simulator builds passed |
-| 3 | Deterministic BIP39 derivation, finite public export and durable signing state | Cross-implementation vectors; context separation; exact result commit; fail-closed recovery | Implemented on `pqsb/03-deterministic-authority`; validation/review in progress; see [authority.md](authority.md) |
-| 4 | Crypto engine, PQSB PSBT parsing and independent authorization | Both constructions; real PSBT field preservation/finalization; reject fake change and invalid search edits; Q target fit | Pending PR 3 |
+| 3 | Deterministic BIP39 derivation, finite public export and durable signing state | Cross-implementation vectors; context separation; exact result commit; fail-closed recovery | [PR 3](https://github.com/orangepillz/firmware/pull/3) merged `25551681`; CLEAN review of `8d8da1d6`; 43 host tests, native vectors/model, Q build, three-chain simulator and hosted checks passed; see [authority.md](authority.md) |
+| 4 | Crypto engine, PQSB PSBT parsing and independent authorization | Both constructions; real PSBT field preservation/finalization; reject fake change and invalid search edits; Q target fit | In progress on `pqsb/04-device-engine`; both complete SegWit 64 / Legacy 92 signing lifecycles pass at 512 KiB with independent consensus checks; all 26 profiles have crypto vectors; Q build passed; independent PR review pending |
 | 5 | Q flow and required BBQr send/receive | Actual type P PSBT scans and signed P/T export, bounded multipart handling; microSD fallback; progress/resume | Pending PR 4 and companion C2 |
 | 6 | Joint regtest, adversarial and wallet regressions | Deterministic recovery -> public import -> funding discovery -> PSBT -> actual BBQr -> Q signing -> reconciliation -> Core acceptance/mining; irreversible state | Pending PR 5 and companion C2 |
 | 7 | Mainnet offline verification and Q artifact | Complete network handling, development-signed Q artifact with provenance/hash, usage and recovery docs | Pending PR 6 |
@@ -65,8 +67,8 @@ The authoritative specification lives in the PQSB fork under
 `pqai-btc-everything/implementation-app/docs/coldcard-protocol/`; firmware will
 pin C0 `e68db54b65a94b11eb94c6bc03d437000079ed3e` and fixture hashes in `test_derivation.py`. No independent competing format definitions.
 Record compatible commit pairs and dependent PR URLs before calling integration
-complete. Current compatible baseline pair: firmware `5063e33418680e55227deaa632a1c4b8ee632e49` / companion
-`70e8f111f6663f5f50d3e063e2f2115f64fe6a87` (reference and public format baseline only; no signing interoperability yet). F3 tests actual derived public exports against companion imports; PSBT/BBQr signing remains unfinished.
+complete. Current compatible baseline pair: firmware `255516816fd42856978a6d4105a64737b281dae0` / companion
+`70e8f111f6663f5f50d3e063e2f2115f64fe6a87` (deterministic public exports/imports and finite-pool authority; no signing interoperability yet). F3 tests actual derived public exports against companion imports; PSBT/BBQr signing remains unfinished.
 
 ## Concrete integration points
 

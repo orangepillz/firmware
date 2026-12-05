@@ -81,6 +81,64 @@ int main(void) {
                             str(ROOT / 'stm32/pqsb_journal'), str(source), '-o', str(executable)], check=True, capture_output=True)
             subprocess.run([str(executable)], check=True, capture_output=True)
 
+    def test_compiled_compact_image_validation_and_expansion(self):
+        compiler = shutil.which('cc')
+        if not compiler:
+            self.skipTest('C compiler required for compact transport check')
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            source = folder / 'compact.c'
+            source.write_text(r'''
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+#include "compact.h"
+static uint8_t source[65536], expanded[65536];
+static void header(uint32_t payload) {
+ memcpy(source,"PQSBJNL1",8);
+ source[24]=payload>>24; source[25]=payload>>16;
+ source[26]=payload>>8; source[27]=payload;
+ memset(source+28,0,4);
+}
+int main(void) {
+ const uint32_t sizes[]={2,3,7,8,9,15,16,17,255,256,257,32768,65463,65464};
+ for (size_t c=0;c<sizeof(sizes)/sizeof(sizes[0]);++c) {
+  uint32_t payload=sizes[c]; size_t length=64+payload;
+  for (size_t i=0;i<sizeof(source);++i) source[i]=(uint8_t)(i*31+7);
+  header(payload);
+  assert(pqsb_journal_valid_compact(source,length));
+  memset(expanded,255,sizeof(expanded)); memcpy(expanded,source,length);
+  memcpy(expanded+65528,"PQSBOK01",8);
+  /* Every aligned program unit, including mixed payload/padding boundaries. */
+  for (size_t offset=0;offset<65536;offset+=8) {
+   uint64_t word;
+   for (size_t i=0;i<8;++i) ((uint8_t *)&word)[i]=pqsb_journal_expected(source,length,offset+i);
+   assert(!memcmp(&word,expanded+offset,8));
+  }
+  for (size_t i=0;i<65536;++i) {
+   assert(pqsb_journal_expected(expanded,65536,i)==expanded[i]);
+   assert(pqsb_journal_expected(NULL,0,i)==255);
+  }
+  assert(!pqsb_journal_valid_compact(source,length-1));
+  assert(!pqsb_journal_valid_compact(source,length+1));
+  for (size_t i=28;i<32;++i) {
+   source[i]=1; assert(!pqsb_journal_valid_compact(source,length)); source[i]=0;
+  }
+  memcpy(source,"PQSBINT1",8); assert(!pqsb_journal_valid_compact(source,length));
+ }
+ header(0); assert(!pqsb_journal_valid_compact(source,64));
+ header(1); assert(!pqsb_journal_valid_compact(source,65));
+ header(65465); assert(!pqsb_journal_valid_compact(source,65529));
+ header(UINT32_MAX); assert(!pqsb_journal_valid_compact(source,66));
+ assert(!pqsb_journal_valid_compact(NULL,0));
+ return 0;
+}
+''')
+            executable = folder / 'compact'
+            subprocess.run([compiler, '-std=c99', '-Wall', '-Wextra', '-Werror', '-I',
+                            str(ROOT / 'stm32/pqsb_journal'), str(source), '-o', str(executable)], check=True, capture_output=True)
+            subprocess.run([str(executable)], check=True, capture_output=True)
+
     def test_actual_arm_linker_rejects_overlap(self):
         assembler = shutil.which('arm-none-eabi-as')
         linker = shutil.which('arm-none-eabi-ld')

@@ -62,6 +62,20 @@ class JournalTests(unittest.TestCase):
         self.state,_ = J.allocate(self.state,self.wid,0,2)
         self.prior = J.transition(self.flash,KEY,UID,9,10,self.state)
 
+    def test_compact_intent_is_not_an_alternate_journal(self):
+        state=J.authorize(self.state,self.wid,0,0,b'r'*32,b'candidate')
+        sealed=J.seal_intent(state,KEY,UID,10)
+        self.assertLess(len(sealed),1024)
+        self.assertEqual(J.open_intent(sealed,KEY,UID,10),state)
+        with self.assertRaises(J.Locked):J.open_intent(sealed,KEY,UID,11)
+        with self.assertRaises(J.Locked):J.decode(sealed,KEY,UID,10)
+        padded=sealed+b'\xff'*(J.SIZE-len(sealed)-8)+J.MARKER
+        with self.assertRaises(J.Locked):J.decode(padded,KEY,UID,10)
+        swapped=J.MAGIC+padded[8:]
+        with self.assertRaises(J.Locked):J.decode(swapped,KEY,UID,10)
+        with self.assertRaises(J.Locked):J.open_intent(self.prior.image,KEY,UID,10)
+        with self.assertRaises(J.Locked):J.open_intent(sealed+b'x',KEY,UID,10)
+
     def test_codec_roundtrip_and_wallet_identity(self):
         self.assertEqual(J.decode(self.prior.image,KEY,UID,10), self.prior.state)
         account = self.state['accounts'][0]
@@ -190,6 +204,128 @@ class JournalTests(unittest.TestCase):
         snapshot=J.transition(self.flash,KEY,UID,10,11,state,self.prior)
         self.assertEqual(J.result(snapshot,self.wid,0,0),b'committed')
         self.assertEqual(snapshot.state,J.decode(snapshot.image,KEY,UID,11))
+
+    def test_change_reservation_is_atomic_irreversible_and_later_spendable(self):
+        state, indices = J.allocate(self.state,self.wid,1)
+        allocated = J.transition(self.flash,KEY,UID,10,11,state,self.prior)
+        state = J.authorize(allocated.state,self.wid,0,0,b'r'*32,b'first-payment')
+        state = J.reserve_change(state,self.wid,1,indices[0],b'r'*32)
+        paid = J.transition(self.flash,KEY,UID,11,12,state,allocated)
+        self.assertEqual(J.decode(paid.image,KEY,UID,12),paid.state)
+        self.assertEqual(J.reserve_change(paid.state,self.wid,1,0,b'r'*32),paid.state)
+        with self.assertRaises(J.Locked): J.reserve_change(paid.state,self.wid,1,0,b's'*32)
+        reverted=paid.state
+        reverted['vaults'][-1].update(state=0,request_hash=bytes(32))
+        with self.assertRaises(J.Locked): J.transition(self.flash,KEY,UID,12,13,reverted,paid)
+        changed=paid.state
+        changed['vaults'][-1]['request_hash']=b'z'*32
+        with self.assertRaises(J.Locked): J.transition(self.flash,KEY,UID,12,13,changed,paid)
+        spent=J.authorize(paid.state,self.wid,1,0,b's'*32,b'spend-the-change')
+        final=J.transition(self.flash,KEY,UID,12,13,spent,paid)
+        self.assertEqual(J.result(final,self.wid,1,0),b'spend-the-change')
+        with self.assertRaises(J.Locked): J.reserve_change(final.state,self.wid,1,0,b'r'*32)
+
+    def test_compact_commit_canonical_bytes_digest_and_no_expansion(self):
+        for size in (1, 191, 192, 193, 10000, 65000):
+            state = J.authorize(self.state, self.wid, 0, 0, b'r'*32, b'x'*size)
+            full = J.encode(state, KEY, UID, 11)
+            sealed = J._encode(state, KEY, UID, 11, False, compact=True)
+            self.assertEqual(sealed[-32:], hmac.digest(KEY, sealed[:-32], 'sha256'))
+            self.assertEqual(J._decode_compact(sealed, KEY, UID, 11), state)
+            chunks = list(J._physical_chunks(sealed))
+            self.assertTrue(all(len(chunk) == 256 for _, chunk in chunks))
+            self.assertEqual(b''.join(chunk for _, chunk in chunks), full)
+            self.assertEqual(J._physical_digest(sealed), hashlib.sha256(full).digest())
+        state = J.authorize(self.state, self.wid, 0, 0, b'r'*32, b'public-test')
+        expected = J.encode(state, KEY, UID, 11)
+        calls = []
+        def compact(slot, sealed):
+            calls.append((slot, sealed))
+            # Host model only: production and signer_sim write each chunk.
+            self.flash.slots[slot] = b''.join(chunk for _, chunk in J._physical_chunks(sealed))
+        self.flash.commit_compact = compact
+        with patch.object(J, '_expand', side_effect=AssertionError('whole slot allocation')):
+            paid = J.transition(self.flash, KEY, UID, 10, 11, state, self.prior)
+            self.assertEqual(J.result(paid, self.wid, 0, 0), b'public-test')
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.flash.slots[paid.slot], expected)
+        self.assertEqual(J._last_attempt[-1], hashlib.sha256(expected).digest())
+        # Even an unwritten padding byte must fail the independent readback.
+        J._last_attempt = None
+        self.flash.slots[paid.slot] = b'\xff'*J.SIZE
+        def corrupt(slot, sealed):
+            compact(slot, sealed)
+            raw = self.flash.slots[slot]
+            self.flash.slots[slot] = raw[:-9] + b'\x00' + raw[-8:]
+        self.flash.commit_compact = corrupt
+        with self.assertRaisesRegex(J.Locked, 'physical readback'):
+            J.transition(self.flash, KEY, UID, 10, 11, state, self.prior)
+
+    def test_compact_freeze_checks_whole_tail_without_full_read(self):
+        sealed = self.prior.sealed
+        self.assertEqual(sealed, self.prior.image[:len(sealed)])
+        self.assertLess(len(sealed), 1024)
+        original = self.flash.read
+        def bounded(slot, offset=0, length=J.SIZE):
+            self.assertLessEqual(length, max(256, len(sealed)))
+            return original(slot, offset, length)
+        self.flash.read = bounded
+        self.flash.reads = []
+        frozen = J.freeze(self.flash, UID, 10)
+        self.assertEqual(frozen, ((self.prior.slot, sealed),))
+        tail_reads = [(offset, length) for slot, offset, length in self.flash.reads
+                      if slot == self.prior.slot and len(sealed) <= offset < J.SIZE-8]
+        self.assertEqual(sum(length for _, length in tail_reads), J.SIZE-8-len(sealed))
+        self.assertEqual(tail_reads[0][0], len(sealed))
+        self.assertEqual(tail_reads[-1][0]+tail_reads[-1][1], J.SIZE-8)
+        # Full public decoding remains strict, and intents keep their own MAC domain.
+        with self.assertRaises(J.Locked): J.decode(sealed, KEY, UID, 10)
+        with self.assertRaises(J.Locked): J.open_intent(sealed, KEY, UID, 10)
+        self.flash.slots = [b'\xff'*J.SIZE]*2
+        with patch.object(J.Snapshot, 'image', property(lambda self: (_ for _ in ()).throw(AssertionError('expanded predecessor')))):
+            snap = J.authenticate(frozen, KEY, UID, 10)
+            self.assertEqual(snap.state, self.state)
+            changed = J.authorize(snap.state, self.wid, 0, 0, b'r'*32, b'public-test-result')
+            paid = J.transition(self.flash, KEY, UID, 10, 11, changed, snap)
+            self.assertEqual(J.result(paid, self.wid, 0, 0), b'public-test-result')
+
+    def test_compact_freeze_rejects_corruption_and_short_reads(self):
+        full = self.prior.image
+        end = len(self.prior.sealed)
+        for offset in (0, 8, 20, 24, 28, 32, end-1, end, end+256, J.SIZE-9, J.SIZE-8, J.SIZE-1):
+            with self.subTest(offset=offset):
+                bad = bytearray(full); bad[offset] ^= 1
+                self.flash.slots[self.prior.slot] = bytes(bad)
+                with self.assertRaises(J.Locked): J.load(self.flash, KEY, UID, 10)
+        self.flash.slots[self.prior.slot] = full
+        original = self.flash.read
+        for stage in ('header', 'prefix', 'padding', 'marker'):
+            def short(slot, offset=0, length=J.SIZE):
+                raw = original(slot, offset, length)
+                target = ((stage == 'header' and offset == 0 and length == 32)
+                          or (stage == 'prefix' and offset == 0 and length > 32)
+                          or (stage == 'padding' and offset == end)
+                          or (stage == 'marker' and offset == J.SIZE-8))
+                return raw[:-1] if target else raw
+            self.flash.read = short
+            with self.subTest(stage=stage), self.assertRaises(J.Locked):
+                J.freeze(self.flash, UID, 10)
+        self.flash.read = original
+
+    def test_compact_freeze_header_race_and_predecessor_authentication(self):
+        original = self.flash.read
+        def racing(slot, offset=0, length=J.SIZE):
+            raw = original(slot, offset, length)
+            if offset == 0 and length > 32:
+                raw = raw[:28] + b'\x01' + raw[29:]
+            return raw
+        self.flash.read = racing
+        with self.assertRaisesRegex(J.Locked, 'header changed'):
+            J.freeze(self.flash, UID, 10)
+        self.flash.read = original
+        self.prior.sealed = self.prior.sealed[:-1] + bytes((self.prior.sealed[-1] ^ 1,))
+        with self.assertRaises(J.Locked):
+            J.transition(self.flash, KEY, UID, 10, 11, self.state, self.prior)
 
     def test_no_full_reads_for_unrelated_epoch_or_blank(self):
         self.flash.reads=[]

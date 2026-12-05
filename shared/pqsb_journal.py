@@ -5,10 +5,15 @@ A process-local intent latch forbids alternate content during a transition retry
 """
 import ngu
 import gc
+try:
+    from uhashlib import sha256
+except ImportError:
+    from hashlib import sha256
 import pqsb_derive as derive
 
 SIZE = 65536
 MAGIC = b'PQSBJNL1'
+INTENT_MAGIC = b'PQSBINT1'
 MARKER = b'PQSBOK01'
 MAX_ACCOUNTS = 8
 MAX_VAULTS = 16
@@ -20,9 +25,15 @@ class Locked(ValueError):
 
 
 class Snapshot:
-    def __init__(self, slot, epoch, image, state):
-        self.slot, self.epoch, self.image = slot, epoch, image
+    def __init__(self, slot, epoch, sealed, state):
+        self.slot, self.epoch, self.sealed = slot, epoch, sealed
         self._state = _clone(state)
+
+    @property
+    def image(self):
+        # Compatibility/debug expansion only. Production retains the original
+        # authenticated prefix and never allocates padding for a predecessor.
+        return _expand(self.sealed)
 
     @property
     def state(self):
@@ -117,9 +128,9 @@ def _payload(state, uid, epoch, materialize=True, segments=False):
             raise Locked('duplicate journal vault')
         seen.add(coordinate)
         request, result = _bytes(v['request_hash'], 32), _bytes(v['result'])
-        if type(v['state']) is not int or v['state'] not in (0, 1):
+        if type(v['state']) is not int or v['state'] not in (0, 1, 2):
             raise Locked('invalid journal vault state')
-        if (v['state'] == 0 and (request != bytes(32) or result)) or (v['state'] == 1 and not result):
+        if (v['state'] == 0 and (request != bytes(32) or result)) or (v['state'] == 1 and not result) or (v['state'] == 2 and result):
             raise Locked('invalid journal disclosure record')
         if len(result) > SIZE - 74:
             raise Locked('journal result capacity')
@@ -144,33 +155,111 @@ def _payload(state, uid, epoch, materialize=True, segments=False):
 
 
 def encode(state, key, uid, epoch):
+    return _encode(state, key, uid, epoch, False)
+
+
+def seal_intent(state, key, uid, epoch):
+    # Domain-separated, compact RAM candidate: never a valid flash journal at
+    # the predecessor epoch, even if an attacker adds padding and a marker.
+    return _encode(state, key, uid, epoch, True)
+
+
+def _encode(state, key, uid, epoch, intent, compact=False):
     _key(key)
     gc.collect()
     pieces = _payload(state, uid, epoch, segments=True)
     length = sum(len(piece) for piece in pieces)
-    header = MAGIC + uid + _uint(epoch, 4) + _uint(length, 4) + bytes(4)
-    body = b''.join([header] + pieces)
-    del pieces
-    mac = ngu.hmac.hmac_sha256(key, body)
-    padding = SIZE - 72 - length
-    parts = [body, mac] + [b'\xff' * 512] * (padding // 512)
+    header = (INTENT_MAGIC if intent else MAGIC) + uid + _uint(epoch, 4) + _uint(length, 4) + bytes(4)
+    # HMAC the existing pieces without an additional payload-sized body copy.
+    # This is ordinary HMAC-SHA256 (fixed 32-byte key), identical to ngu.hmac.
+    block = bytearray(64)
+    try:
+        for i in range(64):
+            block[i] = (key[i] if i < 32 else 0) ^ 0x36
+        inner = sha256()
+        inner.update(block); inner.update(header)
+        for piece in pieces:
+            inner.update(piece)
+        for i in range(64):
+            block[i] ^= 0x36 ^ 0x5c
+        outer = sha256()
+        outer.update(block); outer.update(inner.digest())
+        mac = outer.digest()
+    finally:
+        derive.blank_object(block)
+    del block, inner, outer
+    pieces.insert(0, header)
+    pieces.append(mac)
+    gc.collect()
+    sealed = b''.join(pieces)
+    return sealed if intent or compact else _expand(sealed)
+
+
+def _expand(sealed):
+    padding = SIZE - 8 - len(sealed)
+    if padding < 0:
+        raise Locked('journal capacity')
+    parts = [sealed] + [b'\xff' * 512] * (padding // 512)
     parts.extend((b'\xff' * (padding % 512), MARKER))
     gc.collect()
     return b''.join(parts)
 
 
+def _physical_chunks(sealed):
+    # Canonical full on-flash bytes, including padding and marker, in <=256-byte
+    # pieces. Never allocate an entire physical slot for hashing or readback.
+    end = len(sealed)
+    for offset in range(0, SIZE, 256):
+        stop = offset + 256
+        parts = []
+        if offset < end:
+            parts.append(sealed[offset:min(stop, end)])
+        pad_start, pad_end = max(offset, end), min(stop, SIZE-8)
+        if pad_end > pad_start:
+            parts.append(b'\xff' * (pad_end-pad_start))
+        if stop > SIZE-8:
+            parts.append(MARKER[max(0, offset-(SIZE-8)):])
+        yield offset, b''.join(parts)
+
+
+def _physical_digest(sealed):
+    digest = sha256()
+    for _, chunk in _physical_chunks(sealed):
+        digest.update(chunk)
+    return digest.digest()
+
+
 def decode(image, key, uid, epoch):
+    return _decode(image, key, uid, epoch, False)
+
+
+def open_intent(image, key, uid, epoch):
+    return _decode(image, key, uid, epoch, True)
+
+
+def _decode_compact(sealed, key, uid, epoch):
+    # Only freeze/transition establish the omitted physical padding and marker.
+    # This retains the journal MAC domain, distinct from a prepared intent.
+    return _decode(sealed, key, uid, epoch, False, compact=True)
+
+
+def _decode(image, key, uid, epoch, intent, compact=False):
     gc.collect()
-    _bytes(image, SIZE); _key(key); _bytes(uid, 12); _uint(epoch, 4)
-    if image[:8] != MAGIC or image[8:20] != uid or image[20:24] != _uint(epoch, 4) or image[28:32] != bytes(4) or image[-8:] != MARKER:
+    _bytes(image); _key(key); _bytes(uid, 12); _uint(epoch, 4)
+    if (not 66 <= len(image) <= SIZE or (not intent and not compact and len(image) != SIZE)
+            or image[:8] != (INTENT_MAGIC if intent else MAGIC)
+            or image[8:20] != uid or image[20:24] != _uint(epoch, 4)
+            or image[28:32] != bytes(4) or (not intent and not compact and image[-8:] != MARKER)):
         raise Locked('journal header or epoch mismatch')
     length = int.from_bytes(image[24:28], 'big')
     if not 2 <= length <= SIZE - 72:
         raise Locked('journal length')
     end = 32 + length
+    if (intent or compact) and len(image) != end + 32:
+        raise Locked('sealed length mismatch')
     if not _equal(ngu.hmac.hmac_sha256(key, memoryview(image)[:end]), image[end:end+32]):
         raise Locked('journal authentication failed')
-    if any(x != 255 for x in memoryview(image)[end+32:-8]):
+    if not intent and not compact and any(x != 255 for x in memoryview(image)[end+32:-8]):
         raise Locked('journal padding')
     ac, vc = image[32], image[33]
     if not 1 <= ac <= MAX_ACCOUNTS or vc > MAX_VAULTS:
@@ -198,13 +287,37 @@ def decode(image, key, uid, epoch):
 
 
 def freeze(backend, uid, epoch):
-    """Read immutable candidate bytes BEFORE login; no key or fallback needed."""
+    """Freeze immutable MAC-covered bytes BEFORE login, checking all tail bytes.
+
+    Padding and the marker are uniquely determined by the original header's
+    length, so they need not remain allocated after their physical validation.
+    No read after login is needed to authenticate this predecessor.
+    """
     _bytes(uid, 12); _uint(epoch, 4)
     candidates = []
+    def read(slot, offset, length):
+        return _bytes(backend.read(slot, offset, length), length)
     for slot in (0, 1):
-        header = backend.read(slot, 0, 32)
-        if header[:8] == MAGIC and header[8:20] == uid and header[20:24] == _uint(epoch, 4) and backend.read(slot, SIZE-8, 8) == MARKER:
-            candidates.append((slot, _bytes(backend.read(slot), SIZE)))
+        header = read(slot, 0, 32)
+        if (header[:8] != MAGIC or header[8:20] != uid
+                or header[20:24] != _uint(epoch, 4)):
+            continue
+        length = int.from_bytes(header[24:28], 'big')
+        if header[28:32] != bytes(4) or not 2 <= length <= SIZE - 72:
+            continue
+        if read(slot, SIZE-8, 8) != MARKER:
+            continue
+        sealed = read(slot, 0, 64 + length)
+        if sealed[:32] != header:
+            raise Locked('journal header changed during freeze')
+        valid = True
+        for offset in range(len(sealed), SIZE-8, 256):
+            count = min(256, SIZE-8-offset)
+            if read(slot, offset, count) != b'\xff' * count:
+                valid = False
+                break
+        if valid and read(slot, SIZE-8, 8) == MARKER:
+            candidates.append((slot, sealed))
     if not candidates:
         raise Locked('no committed journal at authenticated epoch')
     return tuple(candidates)
@@ -216,10 +329,10 @@ def authenticate(frozen, key, uid, epoch):
         if slot not in (0, 1):
             raise Locked('invalid frozen slot')
         try:
-            state = decode(image, key, uid, epoch)
+            state = _decode_compact(image, key, uid, epoch)
         except Locked:
             continue
-        if selected is not None and selected.image != image:
+        if selected is not None and selected.sealed != image:
             raise Locked('divergent journals at same epoch')
         selected = Snapshot(slot, epoch, image, state)
     if selected is None:
@@ -252,7 +365,9 @@ def _monotonic(old, new, new_epoch):
     records = {(v['wallet_id'],v['role'],v['index']): v for v in new['vaults']}
     for a in old['vaults']:
         b = records.get((a['wallet_id'],a['role'],a['index']))
-        if b is None or (a['state'] == 1 and b != a) or b['state'] < a['state']:
+        if (b is None or (a['state'] == 1 and b != a)
+                or (a['state'] == 2 and b['state'] == 0)
+                or (a['state'] == 2 and b['state'] == 2 and b != a)):
             raise Locked('journal disclosure history regressed')
 
 
@@ -270,11 +385,11 @@ def transition(backend, key, uid, old_epoch, new_epoch, state, prior=None):
     if prior is not None:
         if prior.epoch != old_epoch or prior.slot not in (0,1):
             raise Locked('frozen predecessor epoch')
-        old = decode(prior.image, key, uid, old_epoch)
-    image = encode(state, key, uid, new_epoch)
+        old = _decode_compact(prior.sealed, key, uid, old_epoch)
+    sealed = _encode(state, key, uid, new_epoch, False, compact=True)
     state = _clone(state)  # Freeze before backend callbacks; byte fields are immutable.
     _monotonic(old, state, new_epoch)
-    digest = ngu.hash.sha256s(image)
+    digest = _physical_digest(sealed)
     intent = (uid, old_epoch, new_epoch, digest)
     if _last_attempt is not None:
         if _last_attempt[0] != uid or new_epoch < _last_attempt[2] or (new_epoch == _last_attempt[2] and intent != _last_attempt):
@@ -290,23 +405,29 @@ def transition(backend, key, uid, old_epoch, new_epoch, state, prior=None):
             candidates = ()
         for _, candidate in candidates:
             try:
-                decode(candidate,key,uid,new_epoch)
+                _decode_compact(candidate,key,uid,new_epoch)
             except Locked:
                 continue
-            if candidate != image:
+            if candidate != sealed:
                 raise Locked('existing alternate epoch intent')
     else:
-        if current.image != image:
+        if current.sealed != sealed:
             raise Locked('existing alternate epoch intent')
         return current
     slot = 1 - prior.slot if prior is not None else 0
-    backend.commit(slot,image)
-    observed = _bytes(backend.read(slot), SIZE)
-    if observed != image:
-        raise Locked('journal physical readback mismatch')
-    # encode already validated this exact state and MAC. Exact physical-byte
-    # equality above avoids a second full result copy solely to parse it again.
-    return Snapshot(slot,new_epoch,observed,state)
+    if hasattr(backend, 'commit_compact'):
+        backend.commit_compact(slot, sealed)
+    else:
+        # Compatibility for old host fault models; production native backend
+        # expands the compact prefix in bounded physical programming units.
+        backend.commit(slot, _expand(sealed))
+    # Native commit verifies physical flash; independently compare EVERY byte.
+    for offset, expected in _physical_chunks(sealed):
+        observed = _bytes(backend.read(slot, offset, len(expected)), len(expected))
+        if observed != expected:
+            raise Locked('journal physical readback mismatch')
+    # _encode validated the state and MAC; every physical byte matched above.
+    return Snapshot(slot,new_epoch,sealed,state)
 
 
 def enroll(state, uid, epoch, network, construction, profile, tag):
@@ -368,3 +489,24 @@ def result(snapshot,wid,role,index):
         if (v['wallet_id'],v['role'],v['index']) == (wid,role,index) and v['state'] == 1:
             return v['result']
     raise Locked('no committed result')
+
+
+def reserve_change(state, wid, role, index, request_hash):
+    """Bind one fresh change vault to one authorized payment, atomically with it.
+
+    State 2 may later become a spent input (state 1), never fresh change again.
+    No opening has been disclosed from the change vault by this reservation.
+    """
+    _bytes(wid,32); _uint(index,8); _bytes(request_hash,32)
+    if role != 1 or type(role) is not int:
+        raise Locked('invalid change reservation')
+    result = _clone(state)
+    for vault in result['vaults']:
+        if (vault['wallet_id'],vault['role'],vault['index']) == (wid,role,index):
+            if vault['state'] == 2 and vault['request_hash'] == request_hash:
+                return result
+            if vault['state'] != 0:
+                raise Locked('change vault already reserved or spent')
+            vault.update(state=2,request_hash=request_hash,result=b'')
+            return result
+    raise Locked('change vault not allocated')

@@ -7,6 +7,7 @@ not a complete heap-erasure guarantee. This
 module must only run inside the device's validated active-seed context.
 """
 import ngu
+import gc
 from stash import blank_object
 from ubinascii import hexlify
 
@@ -267,18 +268,20 @@ class Material:
         blank_object(self.cosigner)
         self.closed = True
 
-    def public_vault(self):
+    def public_key(self):
         if self.closed:
             raise ValueError('material closed')
-        values = _coordinates(self.coordinates)
-        # HDNode is only a wipeable native scalar-to-point container here.
-        # No BIP32 derivation or xpub/xprv root is involved.
+        # Wipeable native scalar-to-point container, not BIP32 derivation.
         node = ngu.hdnode.HDNode()
         try:
             node.from_chaincode_privkey(bytes(32), self.cosigner)
-            public_key = node.pubkey()
+            return node.pubkey()
         finally:
             node.blank()
+
+    def public_vault(self):
+        public_key = self.public_key()
+        values = _coordinates(self.coordinates)
         hx = lambda v: hexlify(v).decode()
         return dict(role=values[4], index=str(values[5]), cosigner=hx(public_key),
                     scalar_commitments=[[hx(v) for v in row] for row in self.commitments],
@@ -326,6 +329,11 @@ def derive(root, coords47):
             material.scalars.append(row)
             material.commitments.append(commitments)
             for position, cell in enumerate(cells):
+                # Keep long-lived scalar/commitment buffers densely allocated.
+                # Otherwise transient bigint/HMAC work can scatter a few KiB of
+                # retained material across the entire noncompacting Q heap.
+                if position % 4 == 0:
+                    gc.collect()
                 stream = _Stream(root, context, b'scalar-offset', vector, position)
                 try:
                     for _ in range(MAX_ATTEMPTS):
@@ -341,6 +349,8 @@ def derive(root, coords47):
                 finally:
                     stream.close()
         for position in range(auxiliary_count):
+            if position % 16 == 0:
+                gc.collect()
             stream = _Stream(root, context, b'legacy-auxiliary', item=position)
             try:
                 for _ in range(MAX_ATTEMPTS):

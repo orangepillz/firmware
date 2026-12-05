@@ -88,8 +88,20 @@ attempts and cancellation discard the prepared intent.
 The completed result must be committed and physically read back before any
 spend-enabling bytes are released. Read-only re-export returns those exact stored
 bytes. A different fee, transaction, witness, opening, or request for the same
-vault is rejected. F4 must additionally validate what those result bytes mean;
+vault is rejected. The F4 signer additionally validates what those result bytes mean;
 the journal is not a transaction verifier and grants no authority to host claims.
+
+F4 adds a reserved-change state: unused is `0`, an exact authorized result is `1`,
+and change committed by an authorized input is `2`. The input result and change
+reservation enter the same snapshot. Reserved change can later be spent, but
+cannot return to unused or be reserved by a second originating payment.
+
+Pending candidates use a compact, separately authenticated `PQSBINT1` RAM format.
+They are not valid flash journals at the predecessor epoch: adding padding and a
+marker, or changing the magic, cannot turn an intent into an authenticated journal.
+The pre-login flash snapshot retains its original authenticated header, payload
+and MAC after checking every padding byte and the commit marker. Authentication
+after login uses these frozen bytes, never a reread of a mutable predecessor.
 
 ## Storage, bounds and interruption behavior
 
@@ -112,6 +124,13 @@ and exact result bytes with U32BE length. Duplicate coordinates, missing allocat
 records, malformed metadata, shrinking history and changed spent results fail.
 Only current-epoch authenticated snapshots are eligible. Divergent valid snapshots
 at the same epoch lock. Earlier epochs are never a fallback.
+
+The native compact-commit API accepts the immutable authenticated prefix and
+generates canonical padding and the marker in bounded programming units. Python
+hashes the same complete physical image in small chunks for its retry latch,
+and independently checks every readback byte. The on-flash format is unchanged.
+Streaming HMAC construction avoids an extra payload-sized RAM copy and is tested
+against the existing native HMAC implementation.
 
 The native backend synchronously erases only the inactive slot, checks each HAL
 status, programs fresh aligned eight-byte units, reads physical flash with data
@@ -165,16 +184,21 @@ unix/coldcard-mpy -X heapsize=512K testing/pqsb/authority_sim.py shared /tmp/pqs
 unix/coldcard-mpy -X heapsize=640K testing/pqsb/authority_sim.py shared /tmp/pqsb-authority-max
 ```
 
-The 16-record model passes at a 512 KiB heap with the maximum 64,122-byte result
+At the merged F3 revision, the 16-record model passed at a 512 KiB heap with the maximum 64,122-byte result
 and subsequent carry-forward (sampled allocation 486,592 bytes, minimum sampled
 free 31,552 bytes). The file-backed model charges no fake flash bytes to the heap.
 These are sampled host-model figures, not exact peaks or physical Q UI headroom;
 an independent review run of the same maximum-result test sampled only 6,304
 bytes free (511,840 bytes allocated). Available headroom is therefore strongly
-runtime/path/fragmentation-sensitive, not a guaranteed 31 KiB allowance. Admission with the complete signer
-and PSBT payloads remains an F4 integration gate. Memory failure after an SE
+runtime/path/fragmentation-sensitive, not a guaranteed 31 KiB allowance. See
+[engine.md](engine.md) for current complete-signer memory evidence. Memory failure after an SE
 transition can strand authority just like a failed flash commit; this availability
 limitation must not be hidden.
+
+With F4 compact snapshots/commits and streaming HMAC, the same 16-record,
+64,122-byte result test passed at 512 KiB through preparation, fresh-epoch commit,
+and carry-forward: sampled maximum allocation 460,736 bytes and minimum free
+57,408 bytes. These remain host-model samples, not guaranteed physical-Q headroom.
 
 The ARM GNU 15.3.Rel2 Q build including all F3 modules passed with text 1,205,352,
 data 188 and BSS 27,484 bytes; linker reservation and RNG checks passed. The default
