@@ -331,6 +331,10 @@ def doit(keydir, outfn=None, build_dir=None, high_water=False,
         assert FW_MIN_LENGTH <= hdr.firmware_length <= FW_MAX_LENGTH_MK4, hdr.firmware_length
         USB_MAX_LEN = FW_MAX_LENGTH_MK4
 
+    if hw_compat & MK_Q1_OK:
+        # Q-specific linker reserves 128 KiB before the unchanged filesystem.
+        USB_MAX_LEN = min(USB_MAX_LEN, 0x140000)
+
     assert hdr.firmware_length <= USB_MAX_LEN, \
         "too big for our USB upgrades: %d = %d bytes too big" % (
             hdr.firmware_length, hdr.firmware_length-USB_MAX_LEN)

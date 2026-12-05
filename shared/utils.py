@@ -422,6 +422,9 @@ def check_firmware_hdr(hdr, binary_size):
         return "That does not look like a firmware " \
                     "file we would want to use: %s" % exc
 
+    if hw_label == 'q1' and (fw_size > 0x140000 or binary_size > 0x140000 + 128):
+        return "That firmware overlaps the reserved PQSB journal."
+
     if hw_compat != 0:
         # check this hardware is compatible
         ok = False
@@ -455,6 +458,13 @@ def clean_shutdown(style=0):
     # - style=2 => reboot and try login again
     # - default is logout and (if applicable) power down.
     import callgate
+
+    if version.has_qwerty:
+        from pqsb_context import clear
+        clear()
+        from pqsb_authority import _instance
+        if _instance is not None:
+            _instance.lock('logged out')
 
     # save if anything pending
     from glob import settings

@@ -108,7 +108,7 @@ class SecretStash:
         return nv
 
     @staticmethod
-    def decode(secret, _bip39pw=''):
+    def decode(secret, _bip39pw='', _pqsb_capture=None):
         # expecting 72-bytes of secret payload; decode contents into objects
         # returns:
         #    type, secrets bytes, HDNode(root)
@@ -142,7 +142,13 @@ class SecretStash:
             ms = None
             try:
                 ms = bip39.master_secret(words, _bip39pw)
+                if _pqsb_capture is not None:
+                    _pqsb_capture(ms)
                 hd.from_master(ms)
+            except BaseException:
+                blank_object(seed_bits)
+                hd.blank()
+                raise
             finally:
                 blank_object(ms)
                 blank_object(words)
@@ -227,7 +233,8 @@ class SensitiveValues:
     _cache_secret = None
     _cache_used = None
 
-    def __init__(self, secret=None, bip39pw='', bypass_tmp=False, enforce_delta=False):
+    def __init__(self, secret=None, bip39pw='', bypass_tmp=False, enforce_delta=False,
+                 _pqsb_capture=None):
         self.spots = []
 
         self._bip39pw = bip39pw
@@ -237,7 +244,7 @@ class SensitiveValues:
             self.secret = secret
             self.deltamode = False
 
-            self.mode, self.raw, self.node = SecretStash.decode(self.secret, self._bip39pw)
+            self.mode, self.raw, self.node = SecretStash.decode(self.secret, self._bip39pw, _pqsb_capture)
         else:
             # More typical: fetch the secret from bootloader and SE
             # - but that's real slow, so avoid if possible
@@ -260,7 +267,7 @@ class SensitiveValues:
                 self.secret = pa.fetch(bypass_tmp=bypass_tmp)
 
             # slow: do bip39 key stretching (typically)
-            self.mode, self.raw, self.node = SecretStash.decode(self.secret, self._bip39pw)
+            self.mode, self.raw, self.node = SecretStash.decode(self.secret, self._bip39pw, _pqsb_capture)
 
             if not bypass_tmp:
                 # DO NOT save to cache if we are bypassing tmp
