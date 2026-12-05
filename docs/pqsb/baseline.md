@@ -109,8 +109,8 @@ Unix-domain socket binding required execution outside the sandbox.
 ```sh
 cd unix
 export PKG_CONFIG_PATH=/opt/homebrew/opt/libffi/lib/pkgconfig
-make tools CFLAGS_EXTRA="$MPY_CFLAGS"
-# make setup normally creates l-port, l-mpy and coldcard-mpy symlinks.
+make setup CFLAGS_EXTRA="$MPY_CFLAGS"
+make ngu-setup
 make CFLAGS_EXTRA="$MPY_CFLAGS"
 ./simulator.py --headless --q1 --eff --segregate --early-usb --mainnet
 # In another terminal, use the socket path printed by that instance:
@@ -122,7 +122,8 @@ ckcc -c /tmp/ckcc-simulator-PID.sock chain
 Runtime packages: PySDL2 0.9.17, Pillow 12.0.0, pyaes 1.6.1, hidapi
 0.14.0.post4 and editable pinned `external/ckcc-protocol`. Simulator binary
 SHA256: `b2c9095b144596bc4fbea244d4547d06c8ec722ca37a4f7f75f9a785dad5ba8f`.
-This validates build/startup/network selection only. Wallet regressions, GUI, QR camera/scanner transport,
+This validates build/startup/network selection only. Wallet regressions, GUI,
+QR camera/scanner transport,
 physical Q performance and device power-cut behavior have not been tested.
 
 ## Focused CI
@@ -130,5 +131,5 @@ physical Q performance and device power-cut behavior have not been tested.
 `.github/workflows/pqsb-reference.yml` runs the focused harness with mandatory
 consensus verification, fixed Python and Rust versions, immutable action SHAs,
 the pinned reference SHA, and Cargo's locked dependencies. It does not claim to
-build Q firmware or run the full upstream solver suite. Hosted push and PR checks passed on initial head `3307844b`; updated heads must
-pass again before merge.
+build Q firmware or run the full upstream solver suite. Hosted push and PR checks
+passed on initial head `3307844b`; updated heads must pass again before merge.
