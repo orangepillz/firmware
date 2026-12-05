@@ -6,6 +6,7 @@ Full native signing and consensus are covered separately by test_native_signer.
 """
 import asyncio
 import binascii
+import hashlib
 import importlib.util
 from pathlib import Path
 import sys
@@ -17,6 +18,17 @@ SHARED = Path(__file__).resolve().parents[2] / 'shared'
 
 
 class UXTests(unittest.TestCase):
+    def test_large_bare_script_fingerprint_avoids_address_renderer(self):
+        def renderer(_):
+            raise AssertionError('bare script reached ordinary address renderer')
+        with patch.dict(sys.modules, {
+                'chains': types.SimpleNamespace(current_chain=lambda: types.SimpleNamespace(render_address=renderer)),
+                'ngu': types.SimpleNamespace(hash=types.SimpleNamespace(sha256s=lambda b: hashlib.sha256(b).digest()))}):
+            script = b'\x42' * 9988
+            shown = self.ui._script_label(script)
+        self.assertIn('no address', shown)
+        self.assertIn(hashlib.sha256(script).hexdigest(), shown)
+
     def setUp(self):
         self.events = []
         self.answers = []
