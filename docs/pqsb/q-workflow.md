@@ -125,8 +125,22 @@ output rejection, fresh-intent rejection, device replay rejection and byte-exact
 read-only result re-export passed. Search took 3.896 seconds on the host including
 test pause/resume; the complete run took 35.849 seconds. Collected GC samples after
 commit were 315,072 bytes allocated / 203,008 free, not a peak measurement or Q
-hardware performance claim. An actual Q build passed with text 1,274,224, data 188
+hardware performance claim. The reviewed Q build passed with text 1,275,052, data 188
 and BSS 27,484 bytes; final development-signed artifacts remain F7 work.
+
+The full Legacy92 regtest GUI run also passed at 512 KiB on reviewed code
+`7e8a9da29c46e272008735ec65c80ec75559c663`: 20,458-byte request,
+22,132-byte signed PSBT (48 frames), and 11,751-byte transaction (26 frames).
+Public receive/change batches each used 35 frames; exact signed-result re-export
+used 48. Fresh-PIN commit, actual LCD/SD equality, independent consensus,
+altered-output/new-intent/device replay rejection and RAM pause/resume passed.
+Search took 241.633 seconds and the whole run 338.126 seconds on the host.
+After commit, GC samples were 315,904 bytes allocated / 202,176 free, not peaks.
+This is frozen simulator evidence with modeled SE/flash, not physical-Q timing.
+The reviewed memory fixes preserve protocol bytes: public material is separated
+from wiped secrets before reconstruction, symbolic stack identities use compact
+integers, funding hashes stream validated ranges, and duplicate public commitments
+are checked by sorting a temporary reference list instead of a second hash set.
 
 The ordinary simulator compiles shared source into a 9 MiB heap. For a separate
 bounded-heap check, `make -C unix frozen-q-ui` builds
