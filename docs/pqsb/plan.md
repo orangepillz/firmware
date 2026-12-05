@@ -1,6 +1,6 @@
 # PQSB for COLDCARD Q: execution record
 
-Status: foundation merged; security architecture and feasibility in progress. **No device PQSB signing or funding workflow is
+Status: foundation, architecture, shared protocol and companion C1 merged; device derivation and authority (F3) in progress. **No device PQSB signing or funding workflow is
 implemented or enabled yet.** The reference harness is development tooling, not
 a hardware-wallet implementation. Original acceptance requirements are preserved
 in [requirements.md](requirements.md). The [deterministic wallet / watch-only /
@@ -46,8 +46,8 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 | PR | Increment | Acceptance gate | Link / review / merge |
 | --- | --- | --- | --- |
 | 1 | Reproducible foundation and reference harness | Unchanged Q baseline built or precise environment blocker; pinned deterministic harness; integration map | [PR 1](https://github.com/orangepillz/firmware/pull/1) merged `6c8b1e21`; CLEAN review of `4720a0ed`, local and hosted tests passed |
-| 2 | Security architecture and bounded native search feasibility | Reviewed secret boundary; executable prototype; measured memory, size, cancellation and throughput, clearly distinguishing host and Q | In progress on merged PR 1 |
-| 3 | Deterministic BIP39 derivation, finite public export and durable signing state | Cross-implementation vectors; context separation; exact request reservation; fail-closed recovery | Pending PR 2 and shared protocol spec |
+| 2 | Security architecture and bounded native search feasibility | Reviewed secret boundary; executable prototype; measured memory, size, cancellation and throughput, clearly distinguishing host and Q | [PR 2](https://github.com/orangepillz/firmware/pull/2) merged `5063e334`; CLEAN review of `9f37b205`; native/reference tests and Q/simulator builds passed |
+| 3 | Deterministic BIP39 derivation, finite public export and durable signing state | Cross-implementation vectors; context separation; exact result commit; fail-closed recovery | Implemented on `pqsb/03-deterministic-authority`; validation/review in progress; see [authority.md](authority.md) |
 | 4 | Crypto engine, PQSB PSBT parsing and independent authorization | Both constructions; real PSBT field preservation/finalization; reject fake change and invalid search edits; Q target fit | Pending PR 3 |
 | 5 | Q flow and required BBQr send/receive | Actual type P PSBT scans and signed P/T export, bounded multipart handling; microSD fallback; progress/resume | Pending PR 4 and companion C2 |
 | 6 | Joint regtest, adversarial and wallet regressions | Deterministic recovery -> public import -> funding discovery -> PSBT -> actual BBQr -> Q signing -> reconciliation -> Core acceptance/mining; irreversible state | Pending PR 5 and companion C2 |
@@ -57,16 +57,16 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 
 | PR | Repository / ownership | Acceptance and dependencies | Status |
 | --- | --- | --- | --- |
-| C0 | PQSB: authoritative versioned protocol and interoperability vectors | Exact seed-rooted sampling/shuffle/rejection; public finite-batch format; PSBTv0 PQSB proprietary keys at global/input/output scope; request/search binding; BBQr limits | Follows firmware PR 2; needed by firmware PR 3/C1 |
-| C1 | PQSB: public wallet import, persistence, allocation, chain tracking | Multiple named watch-only wallets, finite receive/change pools, backup/merge/rescan, local Core RPC kept server-side, pending/confirmed/conflicted/reorg semantics; no secret flow invocation | Depends C0 and firmware public exports |
+| C0 | PQSB: authoritative versioned protocol and interoperability vectors | Exact seed-rooted sampling/shuffle/rejection; public finite-batch format; PSBTv0 PQSB proprietary keys at global/input/output scope; request/search binding; BBQr limits | [PQSB PR 1](https://github.com/orangepillz/PQSB/pull/1) merged `e68db54b`; CLEAN after fixing seed/passphrase wallet identity collision |
+| C1 | PQSB: public wallet import, persistence, allocation, chain tracking | Multiple named watch-only wallets, finite receive/change pools, backup/merge/rescan, local Core RPC kept server-side, pending/confirmed/conflicted/reorg semantics; no secret flow invocation | [PQSB PR 2](https://github.com/orangepillz/PQSB/pull/2) merged `70e8f111`; CLEAN after rendered-wallet switch and exact backup-byte fixes; 55 tests, Core regtest tracking and Chrome passed |
 | C2 | PQSB: PSBT builder, BBQr animation/camera and result reconciliation | Genuine PSBT bytes as type P, returned P/T, supported-input and change checks, Legacy funding PSBT, bounded codec and real rendered-frame tests | Depends C1 and firmware PR 4 |
 
-The authoritative specification will live in the PQSB fork under
+The authoritative specification lives in the PQSB fork under
 `pqai-btc-everything/implementation-app/docs/coldcard-protocol/`; firmware will
-pin its commit and fixture hashes. No independent competing format definitions.
+pin C0 `e68db54b65a94b11eb94c6bc03d437000079ed3e` and fixture hashes in `test_derivation.py`. No independent competing format definitions.
 Record compatible commit pairs and dependent PR URLs before calling integration
-complete. Current compatible baseline pair: firmware `6c8b1e21` / reference
-`944bc932151ea61bfd4774b6855a36a2b96b62bb` (reference tests only; no wallet interoperability yet).
+complete. Current compatible baseline pair: firmware `5063e33418680e55227deaa632a1c4b8ee632e49` / companion
+`70e8f111f6663f5f50d3e063e2f2115f64fe6a87` (reference and public format baseline only; no signing interoperability yet). F3 tests actual derived public exports against companion imports; PSBT/BBQr signing remains unfinished.
 
 ## Concrete integration points
 
@@ -134,7 +134,7 @@ work. Q throughput remains unmeasured.
 
 See [security-architecture.md](security-architecture.md) for the amended boundary
 and unresolved authority/recovery policy, and [feasibility.md](feasibility.md)
-for executable native evidence. PR 2 is a research increment; it does not satisfy
+for executable native evidence. PR 2 was a research increment; it does not satisfy
 the production signing gates merely by compiling.
 
 

@@ -1148,7 +1148,7 @@ async def validate_bip39_passphrase(pw):
     return True
 
 
-async def calc_bip39_passphrase(pw, bypass_tmp=False):
+async def calc_bip39_passphrase(pw, bypass_tmp=False, pqsb_capture=None):
     # Returns (new) encoded secret, new xfp, old xfp
     from glob import dis, settings
 
@@ -1156,26 +1156,40 @@ async def calc_bip39_passphrase(pw, bypass_tmp=False):
 
     current_xfp = settings.get("xfp", 0)
 
-    with SensitiveValues(bip39pw=pw, bypass_tmp=bypass_tmp) as sv:
+    with SensitiveValues(bip39pw=pw, bypass_tmp=bypass_tmp,
+                         _pqsb_capture=pqsb_capture.capture if pqsb_capture else None) as sv:
         # can't do it without original seed words (late, but caller has checked)
         assert sv.mode == 'words', sv.mode
         nv = SecretStash.encode(xprv=sv.node)
         xfp = swab32(sv.node.my_fp())
 
+    if pqsb_capture is not None:
+        pqsb_capture.bind(nv)
     return nv, xfp, current_xfp
 
 async def set_bip39_passphrase(pw, bypass_tmp=False, summarize_ux=True):
     if not await validate_bip39_passphrase(pw):
         return False
 
-    nv, xfp, parent_xfp = await calc_bip39_passphrase(pw, bypass_tmp=bypass_tmp)
+    capture = None
+    if version.hw_label == 'q1':
+        from pqsb_context import PassphraseCapture
+        capture = PassphraseCapture()
+    nv = None
+    try:
+        nv, xfp, parent_xfp = await calc_bip39_passphrase(pw, bypass_tmp=bypass_tmp,
+                                                        pqsb_capture=capture)
+        ret = await set_ephemeral_seed(nv, summarize_ux=summarize_ux, bip39pw=pw,
+                                      origin="BIP-39 Passphrase on [%s]" % xfp2str(parent_xfp))
+        if ret and capture is not None:
+            capture.activate()
+        dis.draw_status(bip39=int(bool(pw)), xfp=xfp, tmp=1)
+        return ret
+    finally:
+        if capture is not None:
+            capture.close()
+        blank_object(nv)
 
-    ret = await set_ephemeral_seed(nv, summarize_ux=summarize_ux, bip39pw=pw,
-                                   origin="BIP-39 Passphrase on [%s]" % xfp2str(parent_xfp))
-
-    dis.draw_status(bip39=int(bool(pw)), xfp=xfp, tmp=1)
-
-    return ret
 
 async def remember_ephemeral_seed():
     # Compute current xprv and switch to using that as root secret.
@@ -1826,39 +1840,53 @@ async def apply_pass_value(new_pp):
     if not await validate_bip39_passphrase(new_pp):
         return False
 
-    nv, xfp, parent_xfp = await calc_bip39_passphrase(new_pp)
-    xfp_str = xfp2str(xfp)
-    parent_xfp_str = xfp2str(parent_xfp)
+    capture = None
+    if version.hw_label == 'q1':
+        from pqsb_context import PassphraseCapture
+        capture = PassphraseCapture()
+    nv = None
+    try:
+        nv, xfp, parent_xfp = await calc_bip39_passphrase(new_pp, pqsb_capture=capture)
+        xfp_str = xfp2str(xfp)
+        parent_xfp_str = xfp2str(parent_xfp)
 
-    msg = "current active temporary seed [%s]" if pa.tmp_value else "master seed [%s]"
-    msg = msg % parent_xfp_str
+        msg = "current active temporary seed [%s]" if pa.tmp_value else "master seed [%s]"
+        msg = msg % parent_xfp_str
 
-    msg = ('Above is the master key fingerprint of the new wallet'
-           ' created by adding passphrase to %s.'
-           '\n\nScroll down to view and verify your passphrase.'
-           '\n\n\nPassphrase: %s'
-           '\n\nPress %s to abort, %s to use the new wallet, (1) to apply'
-           ' and save to MicroSD for future.') % (msg, new_pp, X, OK)
+        msg = ('Above is the master key fingerprint of the new wallet'
+               ' created by adding passphrase to %s.'
+               '\n\nScroll down to view and verify your passphrase.'
+               '\n\n\nPassphrase: %s'
+               '\n\nPress %s to abort, %s to use the new wallet, (1) to apply'
+               ' and save to MicroSD for future.') % (msg, new_pp, X, OK)
 
-    ch = await ux_show_story(msg, title="[%s]" % xfp_str, escape='1')
-    if ch == 'x':
-        return
+        ch = await ux_show_story(msg, title="[%s]" % xfp_str, escape='1')
+        if ch == 'x':
+            return
 
-    await set_ephemeral_seed(nv, summarize_ux=False, bip39pw=new_pp,
-                             origin="BIP-39 Passphrase on [%s]" % parent_xfp_str)
+        applied = await set_ephemeral_seed(nv, summarize_ux=False, bip39pw=new_pp,
+                                           origin="BIP-39 Passphrase on [%s]" % parent_xfp_str)
 
-    if ch == '1':
-        try:
-            await PassphraseSaver().append(xfp, new_pp)
-        except CardMissingError:
-            await needs_microsd()
-        except Exception as e:
-            await ux_show_story(
-                title="ERROR",
-                msg='Save failed!\n\n%s\n%s' % (e, problem_file_line(e))
-            )
+        if applied and capture is not None:
+            capture.activate()
 
-    goto_top_menu()
+        if ch == '1':
+            try:
+                await PassphraseSaver().append(xfp, new_pp)
+            except CardMissingError:
+                await needs_microsd()
+            except Exception as e:
+                await ux_show_story(
+                    title="ERROR",
+                    msg='Save failed!\n\n%s\n%s' % (e, problem_file_line(e))
+                )
+
+        goto_top_menu()
+    finally:
+        if capture is not None:
+            capture.close()
+        blank_object(nv)
+
 
 class SingleWordMenu(WordNestMenu):
     # NOTE: not used on Q1

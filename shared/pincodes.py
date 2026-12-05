@@ -336,6 +336,19 @@ class PinAttempt:
         return self.state_flags
 
     def login(self):
+        if version.has_qwerty and self is pa:
+            from pqsb_authority import before, after
+            token = before()
+            try:
+                ok = self._login()
+            except BaseException:
+                after(token, self, False)
+                raise
+            after(token, self, ok)
+            return ok
+        return self._login()
+
+    def _login(self):
         # test we have the PIN code right, and unlock access if so.
         chk = self.roundtrip(2)
         self.is_empty = (chk[0] == 0)
@@ -355,7 +368,17 @@ class PinAttempt:
         if not kws.pop("tmp_lockdown", False):
             if self.tmp_value: return
 
-        self.roundtrip(3, **kws)
+        if version.has_qwerty and self is pa:
+            from pqsb_authority import before, after
+            token = before(replacing_seed=kws.get('new_secret') is not None)
+            try:
+                self.roundtrip(3, **kws)
+            except BaseException:
+                after(token, self, False)
+                raise
+            after(token, self, True)
+        else:
+            self.roundtrip(3, **kws)
 
         # IMPORTANT: 
         # - call new_main_secret() when main secret changes!
@@ -394,6 +417,11 @@ class PinAttempt:
         # tell the bootrom to use data in PSRAM to upgrade now.
         # - requires main pin because it writes expected world check value before upgrade
         # - will fail if not self.is_successful() already (ie. right PIN entered)
+        if version.has_qwerty:
+            # Reserve raw authority pages even when no wallet is enrolled yet.
+            # This checks the actual bootloader copy/erase length for all paths.
+            if type(length) is not int or not 0 < length <= 0x140000:
+                raise ValueError('Firmware overlaps PQSB journal')
         self.roundtrip(7, fw_upgrade=(start, length))
         # not-reached
 
@@ -404,6 +432,12 @@ class PinAttempt:
         # if None is provided as raw_secret -> restore to main seed
         from glob import settings, dis
         stash.SensitiveValues.clear_cache()
+        if version.has_qwerty:
+            from pqsb_context import clear
+            clear()
+            from pqsb_authority import _instance
+            if _instance is not None:
+                _instance.cancel()
 
         stash.bip39_passphrase = bool(bip39pw)
 

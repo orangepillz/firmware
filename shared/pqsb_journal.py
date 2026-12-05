@@ -1,0 +1,370 @@
+"""Bounded authenticated PQSB history. Coordinator supplies authenticated epochs.
+
+No flash readback here proves physical power-fault safety. No older-epoch fallback.
+A process-local intent latch forbids alternate content during a transition retry.
+"""
+import ngu
+import gc
+import pqsb_derive as derive
+
+SIZE = 65536
+MAGIC = b'PQSBJNL1'
+MARKER = b'PQSBOK01'
+MAX_ACCOUNTS = 8
+MAX_VAULTS = 16
+_last_attempt = None
+
+
+class Locked(ValueError):
+    pass
+
+
+class Snapshot:
+    def __init__(self, slot, epoch, image, state):
+        self.slot, self.epoch, self.image = slot, epoch, image
+        self._state = _clone(state)
+
+    @property
+    def state(self):
+        return _clone(self._state)
+
+
+def _bytes(value, size=None):
+    if type(value) is not bytes or (size is not None and len(value) != size):
+        raise Locked('invalid journal bytes')
+    return value
+
+
+def _key(value):
+    # Preserve mutable caller-owned key material for explicit zeroization.
+    if type(value) not in (bytes, bytearray) or len(value) != 32:
+        raise Locked('invalid journal key')
+
+
+def _uint(value, width):
+    if type(value) is not int or not 0 <= value < 1 << (width * 8):
+        raise Locked('invalid journal integer')
+    return value.to_bytes(width, 'big')
+
+
+def _equal(a, b):
+    if len(a) != len(b):
+        return False
+    mismatch = 0
+    for x, y in zip(a, b):
+        mismatch |= x ^ y
+    return mismatch == 0
+
+
+def wallet_id(account):
+    return ngu.hash.sha256s(b'COLDCARD-PQSB/WALLET\0' + account['context'] + account['tag'])
+
+
+def empty():
+    return {'accounts': [], 'vaults': []}
+
+
+def _clone(state):
+    return {k: [dict(x) for x in state[k]] for k in ('accounts', 'vaults')}
+
+
+def _fields(value, keys):
+    if type(value) is not dict or set(value) != set(keys):
+        raise Locked('invalid journal fields')
+
+
+def _payload(state, uid, epoch, materialize=True, segments=False):
+    _fields(state, ('accounts', 'vaults'))
+    _bytes(uid, 12); _uint(epoch, 4)
+    accounts, vaults = state['accounts'], state['vaults']
+    if type(accounts) is not list or type(vaults) is not list or not 1 <= len(accounts) <= MAX_ACCOUNTS or len(vaults) > MAX_VAULTS:
+        raise Locked('journal capacity or account count')
+    out = [bytes((len(accounts), len(vaults)))] if materialize else None
+    total = 2
+    owners = {}
+    for a in sorted(accounts, key=wallet_id):
+        _fields(a, ('context', 'tag', 'enrollment_epoch', 'next_receive', 'next_change'))
+        context, tag = _bytes(a['context'], 38), _bytes(a['tag'], 32)
+        try:
+            derive._coordinates(context + b'\0' * 9)
+        except (ValueError, IndexError):
+            raise Locked('invalid journal coordinates')
+        enrolled = a['enrollment_epoch']
+        _uint(enrolled, 4)
+        if enrolled > epoch or context[6:] != derive.account_id(uid, enrolled):
+            raise Locked('journal account enrollment mismatch')
+        for floor in (a['next_receive'], a['next_change']):
+            if type(floor) is not int or not 0 <= floor <= 1 << 64:
+                raise Locked('journal allocation floor')
+        wid = wallet_id(a)
+        if wid in owners:
+            raise Locked('duplicate journal account')
+        owners[wid] = a
+        total += 92
+        if materialize:
+            out.append(context + tag + _uint(enrolled, 4) + _uint(a['next_receive'], 9) + _uint(a['next_change'], 9))
+    seen = set()
+    for v in sorted(vaults, key=lambda v: (v['wallet_id'], v['role'], v['index'])):
+        _fields(v, ('wallet_id', 'role', 'index', 'state', 'request_hash', 'result'))
+        wid, role, index = _bytes(v['wallet_id'], 32), v['role'], v['index']
+        _uint(index, 8)
+        if type(role) is not int or role not in (0, 1) or wid not in owners:
+            raise Locked('unknown journal vault owner or role')
+        if index >= owners[wid]['next_receive' if role == 0 else 'next_change']:
+            raise Locked('vault above allocation floor')
+        coordinate = (wid, role, index)
+        if coordinate in seen:
+            raise Locked('duplicate journal vault')
+        seen.add(coordinate)
+        request, result = _bytes(v['request_hash'], 32), _bytes(v['result'])
+        if type(v['state']) is not int or v['state'] not in (0, 1):
+            raise Locked('invalid journal vault state')
+        if (v['state'] == 0 and (request != bytes(32) or result)) or (v['state'] == 1 and not result):
+            raise Locked('invalid journal disclosure record')
+        if len(result) > SIZE - 74:
+            raise Locked('journal result capacity')
+        total += 78 + len(result)
+        if total > SIZE - 72:
+            raise Locked('journal capacity')
+        if materialize:
+            out.append(wid + bytes((role,)) + _uint(index, 8) + bytes((v['state'],)) + request + _uint(len(result), 4))
+            out.append(result)
+        if total > SIZE - 72:
+            raise Locked('journal capacity')
+    # Every allocated coordinate has a permanent record; never create holes or
+    # discard spent tombstones while retaining a high-water mark.
+    for wid, a in owners.items():
+        for role, field in ((0, 'next_receive'), (1, 'next_change')):
+            indices = sorted(v['index'] for v in vaults if v['wallet_id'] == wid and v['role'] == role)
+            if len(indices) != a[field] or any(i != n for n, i in enumerate(indices)):
+                raise Locked('journal allocation history incomplete')
+    if total > SIZE - 72:
+        raise Locked('journal capacity')
+    return out if segments else (b''.join(out) if materialize else None)
+
+
+def encode(state, key, uid, epoch):
+    _key(key)
+    gc.collect()
+    pieces = _payload(state, uid, epoch, segments=True)
+    length = sum(len(piece) for piece in pieces)
+    header = MAGIC + uid + _uint(epoch, 4) + _uint(length, 4) + bytes(4)
+    body = b''.join([header] + pieces)
+    del pieces
+    mac = ngu.hmac.hmac_sha256(key, body)
+    padding = SIZE - 72 - length
+    parts = [body, mac] + [b'\xff' * 512] * (padding // 512)
+    parts.extend((b'\xff' * (padding % 512), MARKER))
+    gc.collect()
+    return b''.join(parts)
+
+
+def decode(image, key, uid, epoch):
+    gc.collect()
+    _bytes(image, SIZE); _key(key); _bytes(uid, 12); _uint(epoch, 4)
+    if image[:8] != MAGIC or image[8:20] != uid or image[20:24] != _uint(epoch, 4) or image[28:32] != bytes(4) or image[-8:] != MARKER:
+        raise Locked('journal header or epoch mismatch')
+    length = int.from_bytes(image[24:28], 'big')
+    if not 2 <= length <= SIZE - 72:
+        raise Locked('journal length')
+    end = 32 + length
+    if not _equal(ngu.hmac.hmac_sha256(key, memoryview(image)[:end]), image[end:end+32]):
+        raise Locked('journal authentication failed')
+    if any(x != 255 for x in memoryview(image)[end+32:-8]):
+        raise Locked('journal padding')
+    ac, vc = image[32], image[33]
+    if not 1 <= ac <= MAX_ACCOUNTS or vc > MAX_VAULTS:
+        raise Locked('journal record count')
+    state, pos = empty(), 34
+    def take(n):
+        nonlocal pos
+        if n < 0 or pos + n > end:
+            raise Locked('truncated journal')
+        value = image[pos:pos+n]; pos += n
+        return value
+    for _ in range(ac):
+        state['accounts'].append(dict(context=take(38), tag=take(32), enrollment_epoch=int.from_bytes(take(4),'big'),
+                                      next_receive=int.from_bytes(take(9),'big'), next_change=int.from_bytes(take(9),'big')))
+    for _ in range(vc):
+        v = dict(wallet_id=take(32), role=take(1)[0], index=int.from_bytes(take(8),'big'), state=take(1)[0], request_hash=take(32))
+        v['result'] = take(int.from_bytes(take(4),'big'))
+        state['vaults'].append(v)
+    _payload(state, uid, epoch, materialize=False)
+    account_order = [wallet_id(a) for a in state['accounts']]
+    vault_order = [(v['wallet_id'], v['role'], v['index']) for v in state['vaults']]
+    if pos != end or account_order != sorted(account_order) or vault_order != sorted(vault_order):
+        raise Locked('noncanonical journal')
+    return state
+
+
+def freeze(backend, uid, epoch):
+    """Read immutable candidate bytes BEFORE login; no key or fallback needed."""
+    _bytes(uid, 12); _uint(epoch, 4)
+    candidates = []
+    for slot in (0, 1):
+        header = backend.read(slot, 0, 32)
+        if header[:8] == MAGIC and header[8:20] == uid and header[20:24] == _uint(epoch, 4) and backend.read(slot, SIZE-8, 8) == MARKER:
+            candidates.append((slot, _bytes(backend.read(slot), SIZE)))
+    if not candidates:
+        raise Locked('no committed journal at authenticated epoch')
+    return tuple(candidates)
+
+
+def authenticate(frozen, key, uid, epoch):
+    selected = None
+    for slot, image in frozen:
+        if slot not in (0, 1):
+            raise Locked('invalid frozen slot')
+        try:
+            state = decode(image, key, uid, epoch)
+        except Locked:
+            continue
+        if selected is not None and selected.image != image:
+            raise Locked('divergent journals at same epoch')
+        selected = Snapshot(slot, epoch, image, state)
+    if selected is None:
+        raise Locked('no authenticated journal at current epoch')
+    return selected
+
+
+def load(backend, key, uid, epoch):
+    return authenticate(freeze(backend, uid, epoch), key, uid, epoch)
+
+
+def is_erased(backend):
+    """Full physical scan in small chunks: a blank header alone is insufficient."""
+    for slot in (0, 1):
+        for offset in range(0, SIZE, 256):
+            if backend.read(slot, offset, 256) != b'\xff' * 256:
+                return False
+    return True
+
+
+def _monotonic(old, new, new_epoch):
+    owners = {wallet_id(a): a for a in new['accounts']}
+    previous = {wallet_id(a): a for a in old['accounts']}
+    for wid, a in previous.items():
+        b = owners.get(wid)
+        if b is None or any(a[k] != b[k] for k in ('context','tag','enrollment_epoch')) or any(b[k] < a[k] for k in ('next_receive','next_change')):
+            raise Locked('journal account history regressed')
+    if any(a['enrollment_epoch'] != new_epoch for wid, a in owners.items() if wid not in previous):
+        raise Locked('cannot import previous account authority')
+    records = {(v['wallet_id'],v['role'],v['index']): v for v in new['vaults']}
+    for a in old['vaults']:
+        b = records.get((a['wallet_id'],a['role'],a['index']))
+        if b is None or (a['state'] == 1 and b != a) or b['state'] < a['state']:
+            raise Locked('journal disclosure history regressed')
+
+
+def transition(backend, key, uid, old_epoch, new_epoch, state, prior=None):
+    """Caller must supply actual authenticated pre/post-login hardware epochs.
+
+    Missing prior permits only new namespaces enrolled at the fresh epoch.
+    This is explicit new enrollment, never recovery of old signing authority.
+    """
+    global _last_attempt
+    _uint(old_epoch,4); _uint(new_epoch,4)
+    if new_epoch <= old_epoch:
+        raise Locked('a fresh authenticated login epoch is required')
+    old = empty()
+    if prior is not None:
+        if prior.epoch != old_epoch or prior.slot not in (0,1):
+            raise Locked('frozen predecessor epoch')
+        old = decode(prior.image, key, uid, old_epoch)
+    image = encode(state, key, uid, new_epoch)
+    state = _clone(state)  # Freeze before backend callbacks; byte fields are immutable.
+    _monotonic(old, state, new_epoch)
+    digest = ngu.hash.sha256s(image)
+    intent = (uid, old_epoch, new_epoch, digest)
+    if _last_attempt is not None:
+        if _last_attempt[0] != uid or new_epoch < _last_attempt[2] or (new_epoch == _last_attempt[2] and intent != _last_attempt):
+            raise Locked('alternate or regressed epoch intent')
+    _last_attempt = intent  # Latch before any destructive write, including failures.
+    try:
+        current = load(backend,key,uid,new_epoch)
+    except Locked as exc:
+        # A valid divergent current snapshot must never be overwritten.
+        try:
+            candidates = freeze(backend,uid,new_epoch)
+        except Locked:
+            candidates = ()
+        for _, candidate in candidates:
+            try:
+                decode(candidate,key,uid,new_epoch)
+            except Locked:
+                continue
+            if candidate != image:
+                raise Locked('existing alternate epoch intent')
+    else:
+        if current.image != image:
+            raise Locked('existing alternate epoch intent')
+        return current
+    slot = 1 - prior.slot if prior is not None else 0
+    backend.commit(slot,image)
+    observed = _bytes(backend.read(slot), SIZE)
+    if observed != image:
+        raise Locked('journal physical readback mismatch')
+    # encode already validated this exact state and MAC. Exact physical-byte
+    # equality above avoids a second full result copy solely to parse it again.
+    return Snapshot(slot,new_epoch,observed,state)
+
+
+def enroll(state, uid, epoch, network, construction, profile, tag):
+    result = _clone(state)
+    context = derive.encode_coordinates(network,construction,profile,derive.account_id(uid,epoch),'receive',0)[:38]
+    account = dict(context=context,tag=_bytes(tag,32),enrollment_epoch=epoch,next_receive=0,next_change=0)
+    if any(wallet_id(a) == wallet_id(account) for a in result['accounts']):
+        raise Locked('account already enrolled')
+    result['accounts'].append(account)
+    _payload(result,uid,epoch)
+    return result,wallet_id(account)
+
+
+def allocate(state, wid, role, count=1):
+    _bytes(wid,32)
+    if role not in (0,1) or type(role) is not int or type(count) is not int or not 1 <= count <= MAX_VAULTS:
+        raise Locked('invalid allocation')
+    result = _clone(state)
+    account = None
+    for candidate in result['accounts']:
+        if wallet_id(candidate) == wid:
+            account = candidate
+            break
+    if account is None or len(result['vaults']) + count > MAX_VAULTS:
+        raise Locked('unknown account or journal full')
+    field = 'next_receive' if role == 0 else 'next_change'
+    start = account[field]
+    if start + count > 1 << 64:
+        raise Locked('allocation index exhausted')
+    indices = list(range(start,start+count))
+    for index in indices:
+        result['vaults'].append(dict(wallet_id=wid,role=role,index=index,state=0,request_hash=bytes(32),result=b''))
+    account[field] += count
+    return result,indices
+
+
+def authorize(state,wid,role,index,request_hash,result_bytes):
+    _bytes(wid,32); _uint(index,8)
+    if type(role) is not int or role not in (0,1):
+        raise Locked('invalid disclosure role')
+    _bytes(request_hash,32); _bytes(result_bytes)
+    if not result_bytes:
+        raise Locked('empty disclosure result')
+    result = _clone(state)
+    for v in result['vaults']:
+        if (v['wallet_id'],v['role'],v['index']) == (wid,role,index):
+            if v['state'] == 1 and (v['request_hash'] != request_hash or v['result'] != result_bytes):
+                raise Locked('vault already disclosed another result')
+            v.update(state=1,request_hash=request_hash,result=result_bytes)
+            return result
+    raise Locked('vault not allocated')
+
+
+def result(snapshot,wid,role,index):
+    _bytes(wid,32); _uint(index,8)
+    if type(role) is not int or role not in (0,1):
+        raise Locked('invalid result role')
+    for v in snapshot.state['vaults']:
+        if (v['wallet_id'],v['role'],v['index']) == (wid,role,index) and v['state'] == 1:
+            return v['result']
+    raise Locked('no committed result')

@@ -119,7 +119,9 @@ def main():
     os.environ['PQSB_REFERENCE'] = str(args.reference.resolve())
     os.environ['PQSB_CONSENSUS'] = '1' if args.consensus else '0'
     import unittest
-    suite = unittest.defaultTestLoader.discover(str(ROOT / 'testing/pqsb'), pattern='test_*.py')
+    # This runner binds the pristine upstream reference, not the companion fork.
+    # Device/companion suites have separate explicit fixture and runtime setup.
+    suite = unittest.defaultTestLoader.discover(str(ROOT / 'testing/pqsb'), pattern='test_reference.py')
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     print('Consensus: required (see test results)' if args.consensus else 'Consensus: NOT requested; model checks only')
     raise SystemExit(0 if result.wasSuccessful() else 1)
