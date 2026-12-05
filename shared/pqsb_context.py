@@ -13,10 +13,22 @@ from pqsb_derive import root_from_binary_seed
 
 _active_root = None
 _active_binding = None
+_generation = 0
+
+
+def generation():
+    return _generation
 
 
 def clear():
-    global _active_root, _active_binding
+    global _active_root, _active_binding, _generation
+    _generation += 1
+    # An active-wallet switch must scrub any native search immediately, not only
+    # wait for its next UI step. Avoid importing the signer during early boot.
+    import sys
+    signer = sys.modules.get('pqsb_signer')
+    if signer is not None:
+        signer.cancel_active()
     blank_object(_active_root)
     _active_root = None
     _active_binding = None

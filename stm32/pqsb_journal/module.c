@@ -11,6 +11,7 @@
 #include "irq.h"
 #include "flash.h"
 #include "bounds.h"
+#include "compact.h"
 
 #if !defined(PQSB_JOURNAL_Q_ONLY) || !defined(STM32L4S5xx)
 #error "PQSB journal requires the Q-specific linker reservation"
@@ -85,7 +86,7 @@ static bool physical_read(uint32_t address, uint8_t *out, size_t length) {
     return okay;
 }
 
-static bool physical_matches(uint32_t address, const uint8_t *expected, size_t length) {
+static bool physical_matches(uint32_t address, const uint8_t *expected, size_t expected_length, size_t length) {
     uint8_t observed[256];
     for (size_t offset = 0; offset < length; offset += sizeof(observed)) {
         size_t count = MIN(sizeof(observed), length - offset);
@@ -93,7 +94,7 @@ static bool physical_matches(uint32_t address, const uint8_t *expected, size_t l
             return false;
         }
         for (size_t i = 0; i < count; ++i) {
-            if (observed[i] != (expected ? expected[offset + i] : 0xff)) {
+            if (observed[i] != pqsb_journal_expected(expected, expected_length, offset + i)) {
                 return false;
             }
         }
@@ -127,7 +128,7 @@ static mp_obj_t journal_read(size_t n_args, const mp_obj_t *args) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(journal_read_obj, 1, 3, journal_read);
 
-static mp_obj_t journal_commit(mp_obj_t slot_obj, mp_obj_t image_obj) {
+static mp_obj_t journal_commit_common(mp_obj_t slot_obj, mp_obj_t image_obj, bool compact) {
     uint32_t address = slot_address(slot_obj);
     /* Immutable bytes prevent an IRQ/DMA-backed mutable source changing after
      * validation; raw address views are deliberately not accepted. */
@@ -136,7 +137,8 @@ static mp_obj_t journal_commit(mp_obj_t slot_obj, mp_obj_t image_obj) {
     }
     mp_buffer_info_t image;
     mp_get_buffer_raise(image_obj, &image, MP_BUFFER_READ);
-    if (image.len != SLOT_SIZE || memcmp((uint8_t *)image.buf + SLOT_SIZE - MARKER_SIZE, marker, MARKER_SIZE)) {
+    if (compact ? !pqsb_journal_valid_compact(image.buf, image.len)
+            : (image.len != SLOT_SIZE || memcmp((uint8_t *)image.buf + SLOT_SIZE - MARKER_SIZE, marker, MARKER_SIZE))) {
         mp_raise_ValueError(MP_ERROR_TEXT("journal image length or marker"));
     }
     uint32_t prior = enter();
@@ -146,19 +148,21 @@ static mp_obj_t journal_commit(mp_obj_t slot_obj, mp_obj_t image_obj) {
         okay = flash_erase(address, SLOT_SIZE / sizeof(uint32_t)) == 0;
     }
     if (okay) {
-        okay = physical_matches(address, NULL, SLOT_SIZE);
+        okay = physical_matches(address, NULL, 0, SLOT_SIZE);
     }
     /* Copy each program unit into an aligned stack buffer. Never use the odd
      * word read/modify/program fallback in flash_write; never program twice. */
     const uint8_t *source = image.buf;
     for (size_t offset = 0; okay && offset < SLOT_SIZE - MARKER_SIZE; offset += MARKER_SIZE) {
         uint64_t word;
-        memcpy(&word, source + offset, sizeof(word));
+        for (size_t i = 0; i < sizeof(word); ++i) {
+            ((uint8_t *)&word)[i] = pqsb_journal_expected(source, image.len, offset + i);
+        }
         okay = flash_write(address + offset, (const uint32_t *)&word, 2) == 0;
     }
     if (okay) {
-        okay = physical_matches(address, source, SLOT_SIZE - MARKER_SIZE)
-            && physical_matches(address + SLOT_SIZE - MARKER_SIZE, NULL, MARKER_SIZE);
+        okay = physical_matches(address, source, image.len, SLOT_SIZE - MARKER_SIZE)
+            && physical_matches(address + SLOT_SIZE - MARKER_SIZE, NULL, 0, MARKER_SIZE);
     }
     if (okay) {
         uint64_t word;
@@ -166,7 +170,7 @@ static mp_obj_t journal_commit(mp_obj_t slot_obj, mp_obj_t image_obj) {
         okay = flash_write(address + SLOT_SIZE - MARKER_SIZE, (const uint32_t *)&word, 2) == 0;
     }
     if (okay) {
-        okay = physical_matches(address, source, SLOT_SIZE);
+        okay = physical_matches(address, source, image.len, SLOT_SIZE);
     }
     leave(prior);
     if (!okay) {
@@ -174,7 +178,16 @@ static mp_obj_t journal_commit(mp_obj_t slot_obj, mp_obj_t image_obj) {
     }
     return mp_const_none;
 }
+static mp_obj_t journal_commit(mp_obj_t slot_obj, mp_obj_t image_obj) {
+    return journal_commit_common(slot_obj, image_obj, false);
+}
 static MP_DEFINE_CONST_FUN_OBJ_2(journal_commit_obj, journal_commit);
+
+/* Expand only one aligned program unit at a time; no full-slot heap buffer. */
+static mp_obj_t journal_commit_compact(mp_obj_t slot_obj, mp_obj_t sealed_obj) {
+    return journal_commit_common(slot_obj, sealed_obj, true);
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(journal_commit_compact_obj, journal_commit_compact);
 
 static mp_obj_t journal_info(void) {
     mp_obj_t info = mp_obj_new_dict(0);
@@ -190,6 +203,7 @@ static const mp_rom_map_elem_t globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__pqsb_journal)},
     {MP_ROM_QSTR(MP_QSTR_read), MP_ROM_PTR(&journal_read_obj)},
     {MP_ROM_QSTR(MP_QSTR_commit), MP_ROM_PTR(&journal_commit_obj)},
+    {MP_ROM_QSTR(MP_QSTR_commit_compact), MP_ROM_PTR(&journal_commit_compact_obj)},
     {MP_ROM_QSTR(MP_QSTR_info), MP_ROM_PTR(&journal_info_obj)},
 };
 static MP_DEFINE_CONST_DICT(journal_globals, globals_table);

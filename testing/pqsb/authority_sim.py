@@ -81,6 +81,19 @@ class Flash:
         sample('flash:commit')
         with open(prefix + '.' + str(slot), 'wb') as f: f.write(image)
         self.commits += 1
+    def commit_compact(self, slot, sealed):
+        assert slot in (0, 1) and type(sealed) is bytes and sealed[:8] == J.MAGIC
+        assert len(sealed) == 64 + int.from_bytes(sealed[24:28], 'big')
+        sample('flash:commit_compact')
+        with open(prefix + '.' + str(slot), 'wb') as f:
+            f.write(sealed)
+            remaining = J.SIZE - 8 - len(sealed)
+            while remaining:
+                count = min(256, remaining)
+                f.write(b'\xff' * count)
+                remaining -= count
+            f.write(J.MARKER)
+        self.commits += 1
 
 class Session:
     is_secondary = False

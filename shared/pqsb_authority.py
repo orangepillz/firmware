@@ -110,7 +110,7 @@ class Coordinator:
                             raise ValueError('active wallet changed during authentication')
                     finally:
                         blank_object(root)
-                    state = journal.decode(intent[1], key, self.uid, old_epoch)
+                    state = journal.open_intent(intent[1], key, self.uid, old_epoch)
                 elif intent[0] == 'enroll':
                     from pqsb_context import root_for_active
                     from pqsb_derive import account_id, encode_coordinates, wallet_tag
@@ -162,7 +162,7 @@ class Coordinator:
         prior = self.current()
         key = self.key_provider(self.uid)
         try:
-            image = journal.encode(state, key, self.uid, prior.epoch)
+            image = journal.seal_intent(state, key, self.uid, prior.epoch)
             from pqsb_context import root_for_active
             root = root_for_active()
             try:
