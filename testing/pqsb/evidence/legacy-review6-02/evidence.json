@@ -1,0 +1,90 @@
+{
+  "scope": "Actual Q GUI/native engine + isolated live regtest; modeled SE/file flash; no physical Q claim",
+  "construction": "legacy",
+  "network": "regtest",
+  "derivation_version": 2,
+  "output": "/Users/danieldresner/src/pqsb-q/f6-portable-legacy-review6-02",
+  "qr": {
+    "receive": {
+      "frames": 35,
+      "bytes": 16254,
+      "sha256": "a4e8c9fe4e6d6a21416cd6f16fda6286dd9855bf5fceeb6eb6e9d7bc5a9e1c3c"
+    },
+    "change": {
+      "frames": 35,
+      "bytes": 16253,
+      "sha256": "e3ed07eb0de7bbe8ece69975993e4e40be33c18a4586ce507b2a83161608091d"
+    },
+    "signed": {
+      "frames": 48,
+      "bytes": 22282,
+      "sha256": "3297631cfa8b217b480f2831ae210740600cb8fc43cc9c466b513ebca530e46d"
+    },
+    "transaction": {
+      "frames": 26,
+      "bytes": 11749,
+      "sha256": "62763d4131dbc54b8a8d1c65594f1dddd2efc95330259e2dd445684d77efd1b2"
+    },
+    "reexport": {
+      "frames": 48,
+      "bytes": 22282,
+      "sha256": "3297631cfa8b217b480f2831ae210740600cb8fc43cc9c466b513ebca530e46d"
+    }
+  },
+  "stages": {
+    "allocated_and_exported": {
+      "elapsed_seconds": 85.95,
+      "heap_allocated": 320064,
+      "heap_free": 197440
+    },
+    "committed": {
+      "elapsed_seconds": 352.665,
+      "heap_allocated": 320448,
+      "heap_free": 197632
+    },
+    "reexported": {
+      "elapsed_seconds": 458.139,
+      "heap_allocated": 320832,
+      "heap_free": 197536
+    }
+  },
+  "firmware_commit": "da21d3ae18f00cbf7f786e412a2262450fb9041b",
+  "firmware_dirty": true,
+  "simulator_binary_sha256": "81e899e8ba1c1633a133e59b3e17011ea2f727db15ba407a418123d3c07c0425",
+  "core": {
+    "version": 320100,
+    "txindex": false,
+    "nonstandard": true
+  },
+  "wallet_id": "e8e2fd24a31f6995be54ff339105383e6ce9c7c020c0e2c6a6ce9f7c23e249a1",
+  "stage": "reexported",
+  "search_seconds": 253.458,
+  "funding_txid": "3c8ebbb333e3e2432816d9a83a870d72f35402b3e72eaa6b30a6d86a7ca7895e",
+  "funding_vout": 0,
+  "funding_block": "6e52678f3790b8f94681988622a524ff3fbff4fd76005aa59c2cf223f29973ff",
+  "mined_block": "7d8e6d1719ff5063682eb822b5f90736b1b97072c938469b5d045c8a656073eb",
+  "policy": {
+    "allowed": false,
+    "txid": "eb3fe683d9abf665ec2e5a7c1ac642bb760140bcf8b4ad6c38f2b4a25fbe83ef",
+    "reason": "mempool-script-verify-flag-failed (Using OP_CODESEPARATOR in non-witness script)"
+  },
+  "confirmed_balance": 10000,
+  "reorg_reservation_preserved": true,
+  "watch_restart_preserved": true,
+  "legacy_explicit_miner": true,
+  "device_replay_rejected": true,
+  "txid": "eb3fe683d9abf665ec2e5a7c1ac642bb760140bcf8b4ad6c38f2b4a25fbe83ef",
+  "consensus_verified": true,
+  "changed_output_rejected": true,
+  "new_intent_replay_rejected": true,
+  "exact_reexport": true,
+  "request_bytes": 20610,
+  "request_frames": 37,
+  "signed_psbt_bytes": 22282,
+  "transaction_bytes": 11749,
+  "browser_canvas_request_to_q": true,
+  "native_lcd_camera_public_import": true,
+  "native_lcd_camera_psbt_result": true,
+  "native_lcd_camera_transaction_result": true,
+  "elapsed_seconds": 459.643
+}

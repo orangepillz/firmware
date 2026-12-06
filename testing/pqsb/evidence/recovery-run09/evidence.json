@@ -1,0 +1,88 @@
+{
+  "firmware_commit": "f21899459f136a9d0c92080d47584edcb4cf8d55",
+  "firmware_tracked_dirty": [],
+  "firmware_submodule_status": [
+    " 650c54b5215a7cfe077cd02bb83c884aa984d32c external/ckcc-protocol (v1.6.0)",
+    "-4d9af8424ac9183cb3cbb546978c4d05190231e9 external/libngu",
+    "-3d227feca2b5067fbd024a30d7118cf148d0d3df external/micropython",
+    "-11347d83f4eb325b10676a4eb8e17deccfe0df44 external/mpy-qr",
+    "-7e32bf9d8117ee4c8f6a1d138b814fc24bf4c906 misc/gpu/external/cmsis_device_c0",
+    "-4c5e3e45a8478a33decb1f45d663f485f89c459b misc/gpu/external/stm32c0xx_hal_driver"
+  ],
+  "companion_commit": "231da9b2cb6cddd6758ebaaa55d996743cf0c9f0",
+  "companion_tracked_dirty": [],
+  "companion_submodule_status": [],
+  "status": "passed-core-recovery-flow",
+  "scope": "native Q models; isolated nonstandard regtest; no physical recovery claim",
+  "binary": "/Users/danieldresner/src/pqsb-q/firmware/external/micropython/ports/unix/coldcard-mpy-pqsb-review6",
+  "binary_sha256": "3a31ad5d4fa67fc98a70034cb7bd1b2d44c7b7688d1e68f6ad20ed3e3adc8b06",
+  "harness_sha256": "a63eb8daf423ca0d10f9e24622702dd3e7b43044e464956a2ce1b9dc57b54e99",
+  "core_helper_sha256": "31bee8946597c154e5482b16b912796e61d1499cee1dedab7ec8146b14566a7b",
+  "firmware_source_hashes": {
+    "pqsb_authority.py": "72e64ffde25e48762d54637d4c4536e2259d86cfb049f9ef77ad2bf2f6f519d2",
+    "pqsb_context.py": "bee09bd86cf525347970f083a2f627223e3f98af603ada2318fd9e5eec3a73ff",
+    "pqsb_crypto.py": "f49402721efd21d44a00900ae612bce1af230c5e9e68b57828f7a2077fa112cf",
+    "pqsb_derive.py": "ae80568bab99f1e2981f10335b10082f099427521753bc1ae65ee465d42f0fbb",
+    "pqsb_discovery.py": "17104ef7694156500d9586157fa68e830b452c2cb0d048b565e040a7169fcd2e",
+    "pqsb_discovery_ux.py": "e358cc935d93011899e7a6cdea909dea70357d93436184e322fdf762c1150517",
+    "pqsb_journal.py": "43de89a893148a850cab74687e55723af39f997072e791e1f42d9b1eca6b44d2",
+    "pqsb_provenance_ux.py": "b901bbf9796f5c39c5a781dce54a7a443c10dd8ef50c301b66b83ef3d5c7a4bf",
+    "pqsb_psbt.py": "17739100097773f1e3cf15fa0775fa321f141843fd8bfaa11fdf1c3dfdab6b66",
+    "pqsb_script.py": "968d5b00dc10573f6194f6f1daab558a6e7ac3e126d3b1eed54d7a715fdcf817",
+    "pqsb_signer.py": "36e91409f89614ff41320502fa5a86312451e3e8f2d8de78f0b7df0d4837e16a",
+    "pqsb_transport.py": "46facc3d5456ab6b51854647fd4b2ace38f51849378ef904f548e61168fc8441",
+    "pqsb_ux.py": "1726790e829df7bb41484e51c6feee06d21de00edecdf09710bbaff082a2dbd5",
+    "pqsb_v2_policy.py": "38a1e83f322878156e6e3ea66c830944f0ddaa7060bece54a1d718fbb0d5171f",
+    "pqsb_wallet.py": "de86141fa61425a6e6c6f3e77e7a0d4a3f63c55c39eae434591a4bc9ef8b112b"
+  },
+  "uid_a": "7265636f766572792d413030",
+  "uid_b": "7265636f766572792d423030",
+  "seed_fixture_public": true,
+  "mnemonic_entry_ui": true,
+  "gates": {
+    "v1_compatibility": "not-run-here",
+    "offline_mainnet_vectors": "not-run-here"
+  },
+  "stage": "complete",
+  "a_initial_heap": [
+    298752,
+    219392
+  ],
+  "funded_fixture_count": 4,
+  "cancelled_prefix_lines": 3,
+  "b_initial_heap": [
+    298752,
+    219392
+  ],
+  "sweep_bytes": 35378528,
+  "chain_scan": {
+    "network": "regtest",
+    "running": false,
+    "status": "complete",
+    "rounds": 14,
+    "total_wallets": 104,
+    "completed_wallets": 104,
+    "body_fetches": 106,
+    "body_cache_hits": 10918,
+    "wallet_id": "ff47900ded7df2a8ff82bab78457212fc50139ba0b947c2645c85c3b31282da8",
+    "scanned_height": 105,
+    "tip_height": 105,
+    "completed_at": 1796517641,
+    "checked_at": 1796517640,
+    "mode": "bulk-api",
+    "elapsed_seconds": 28.106690124957822
+  },
+  "coverage_vaults": 3328,
+  "coverage_wallets": 104,
+  "funded_matches": 4,
+  "replacement_signing_rejections": [
+    "ValueError: discovery only: trusted authority history missing",
+    "ValueError: discovery only: trusted authority history missing",
+    "ValueError: discovery only: trusted authority history missing",
+    "ValueError: discovery only: trusted authority history missing"
+  ],
+  "wrong_passphrase_empty": true,
+  "empty_gap_then_expansion": true,
+  "cancelled_and_restarted_from_seed_only": true,
+  "elapsed_seconds": 938.2286697499221
+}

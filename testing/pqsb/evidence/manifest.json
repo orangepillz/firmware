@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "scope": "Historical native Q simulator acceptance; modeled SE/flash; not physical hardware evidence",
+  "current_head_validation": {
+    "firmware_commit": "8c878e484276fb69e64db4f23d982179d17e066a",
+    "binary_sha256": "db5d26817354a52be7b936628fb5f660be1c48eb81abe2d80d724ebdfa17414f",
+    "completed": [
+      "ordinary-review6-02",
+      "segwit-review6-02",
+      "legacy-review6-03"
+    ],
+    "scope": "ordinary Bitcoin, SegWit and Legacy live regtest; seed-only discovery uses the separately recorded f218 run"
+  },
+  "pending_reruns": "Offline mainnet Legacy belongs to F7 and is not claimed by this F6 collection.",
+  "artifacts": [
+    {
+      "path": "recovery-run09/evidence.json",
+      "original_workspace_path": "r-q-recovery-test-draft/run-09-reviewed/evidence.json",
+      "bytes": 4135,
+      "sha256": "1184601b852c9efd81560b30bf100aebe6c05db2f729f2048801a794273ec9df",
+      "copy": "byte-identical"
+    },
+    {
+      "path": "recovery-run09/summary.json",
+      "original_workspace_path": "r-q-recovery-test-draft/run-09-reviewed/summary.json",
+      "bytes": 1433,
+      "sha256": "c5b2b1dd5d757437f5473620037bfe6ad3ce4433750825d4bd5a0900104cc30b",
+      "copy": "byte-identical"
+    },
+    {
+      "path": "segwit-review6-01/evidence.json",
+      "original_workspace_path": "f6-portable-segwit-review6-01/evidence.json",
+      "bytes": 2922,
+      "sha256": "79d5ca711b54c5f6e3ccab984a18adaf7e37b154a078db42d56ce37bbca48e19",
+      "copy": "byte-identical"
+    },
+    {
+      "path": "ordinary-review6-01/evidence.json",
+      "original_workspace_path": "f6-portable-ordinary-review6-01/evidence.json",
+      "bytes": 1197,
+      "sha256": "8e9890be281fbea725e37530bcfd6ae7aecc6fa93a7d9d80b0f52a3cce4b5caa",
+      "copy": "byte-identical"
+    },
+    {
+      "path": "upstream-portable-02/evidence.json",
+      "original_workspace_path": "rq-upstream-portable-02/evidence.json",
+      "bytes": 401,
+      "sha256": "de26fa28a8b6edc2945e8c87c6f0c3dca56b89d8c2c01205a94e809e6f0d1ce5",
+      "copy": "byte-identical"
+    },
+    {
+      "path": "legacy-review6-02/evidence.json",
+      "original_workspace_path": "f6-portable-legacy-review6-02/evidence.json",
+      "bytes": 3011,
+      "sha256": "743d8f6677ae17598ae281f7d4043647a4d33a16e38f0dee4a0c6704fa227a71",
+      "copy": "byte-identical"
+    },
+    {
+      "path": "ordinary-review6-02/evidence.json",
+      "original_workspace_path": "f6-portable-ordinary-review6-02/evidence.json",
+      "bytes": 4204,
+      "sha256": "dd3b746ae097596f68681cd18820452a6bfb6b2bb423da5e9060bee42b7e244a",
+      "copy": "byte-identical"
+    },
+    {
+      "path": "segwit-review6-02/evidence.json",
+      "original_workspace_path": "f6-portable-segwit-review6-02/evidence.json",
+      "bytes": 5759,
+      "sha256": "b3d6abe0e46671777d046745465491e5e67c0dea4fa4e7ca304cb8cedfce36a8",
+      "copy": "byte-identical"
+    },
+    {
+      "path": "legacy-review6-03/evidence.json",
+      "original_workspace_path": "f6-portable-legacy-review6-03/evidence.json",
+      "bytes": 5848,
+      "sha256": "18b14fff9024e7566b236e2f1df4f999313eb8e187b9585855c1680dd7f51f31",
+      "copy": "byte-identical"
+    }
+  ],
+  "runs": [
+    {
+      "run": "recovery-run09",
+      "firmware_commit": "f21899459f136a9d0c92080d47584edcb4cf8d55",
+      "companion_commit": "231da9b2cb6cddd6758ebaaa55d996743cf0c9f0",
+      "binary_sha256": "3a31ad5d4fa67fc98a70034cb7bd1b2d44c7b7688d1e68f6ad20ed3e3adc8b06",
+      "elapsed_seconds": 938.2286697499221,
+      "source": "original evidence.json; null means not recorded"
+    },
+    {
+      "run": "segwit-review6-01",
+      "firmware_commit": "f21899459f136a9d0c92080d47584edcb4cf8d55",
+      "companion_commit": null,
+      "binary_sha256": "3a31ad5d4fa67fc98a70034cb7bd1b2d44c7b7688d1e68f6ad20ed3e3adc8b06",
+      "elapsed_seconds": 88.95,
+      "source": "original evidence.json; null means not recorded"
+    },
+    {
+      "run": "ordinary-review6-01",
+      "firmware_commit": null,
+      "companion_commit": null,
+      "binary_sha256": null,
+      "elapsed_seconds": 16.532,
+      "source": "original evidence.json; null means not recorded"
+    },
+    {
+      "run": "upstream-portable-02",
+      "firmware_commit": "f21899459f136a9d0c92080d47584edcb4cf8d55",
+      "companion_commit": null,
+      "binary_sha256": "3a31ad5d4fa67fc98a70034cb7bd1b2d44c7b7688d1e68f6ad20ed3e3adc8b06",
+      "elapsed_seconds": 26.33227087499108,
+      "source": "original evidence.json; null means not recorded"
+    },
+    {
+      "run": "legacy-review6-02",
+      "firmware_commit": "da21d3ae18f00cbf7f786e412a2262450fb9041b",
+      "companion_commit": null,
+      "binary_sha256": "81e899e8ba1c1633a133e59b3e17011ea2f727db15ba407a418123d3c07c0425",
+      "elapsed_seconds": 459.643,
+      "source": "original evidence.json; null means not recorded"
+    },
+    {
+      "run": "ordinary-review6-02",
+      "firmware_commit": "8c878e484276fb69e64db4f23d982179d17e066a",
+      "companion_commit": "231da9b2cb6cddd6758ebaaa55d996743cf0c9f0",
+      "binary_sha256": "db5d26817354a52be7b936628fb5f660be1c48eb81abe2d80d724ebdfa17414f",
+      "elapsed_seconds": 13.531,
+      "source": "original evidence.json"
+    },
+    {
+      "run": "segwit-review6-02",
+      "firmware_commit": "8c878e484276fb69e64db4f23d982179d17e066a",
+      "companion_commit": "231da9b2cb6cddd6758ebaaa55d996743cf0c9f0",
+      "binary_sha256": "db5d26817354a52be7b936628fb5f660be1c48eb81abe2d80d724ebdfa17414f",
+      "elapsed_seconds": 74.987,
+      "source": "original evidence.json"
+    },
+    {
+      "run": "legacy-review6-03",
+      "firmware_commit": "8c878e484276fb69e64db4f23d982179d17e066a",
+      "companion_commit": "231da9b2cb6cddd6758ebaaa55d996743cf0c9f0",
+      "binary_sha256": "db5d26817354a52be7b936628fb5f660be1c48eb81abe2d80d724ebdfa17414f",
+      "elapsed_seconds": 823.688,
+      "source": "original evidence.json"
+    }
+  ],
+  "limitations": [
+    "ordinary-review6-01 original evidence has no firmware commit or binary hash; neither is inferred from its directory name",
+    "Several historical records omit companion commit or explicit heap field; originals are retained unchanged",
+    "legacy-review6-02 firmware_dirty=true is retained; coordinator reports expected initialized libngu dependency patches with tracked production sources clean at da21d3ae18f00cbf7f786e412a2262450fb9041b; original boolean does not independently separate these causes"
+  ]
+}
