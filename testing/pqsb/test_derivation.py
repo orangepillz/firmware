@@ -147,6 +147,7 @@ class DerivationTests(unittest.TestCase):
         self.assertEqual(len(structural_der), 20)
         self.assertTrue(D._strict_der(structural_der))
         original = D._commit_scalar
+        first_row_size = D.LEGACY[vector['profile']][3][0]
         first = None
         calls = 0
         def reject_twice(value, legacy):
@@ -157,15 +158,23 @@ class DerivationTests(unittest.TestCase):
                 return structural_der
             if calls == 2:
                 first = actual
-            if calls == 3:
-                return first   # collision with prior accepted scalar
+            if calls in (3, first_row_size + 3):
+                return first   # same-row then cross-row accepted scalar
             return actual
         auxiliary_calls = 0
+        first_auxiliary = None
         original_aux = D._commit_aux
         def auxiliary_collision(value):
-            nonlocal auxiliary_calls
+            nonlocal auxiliary_calls, first_auxiliary
             auxiliary_calls += 1
-            return first if auxiliary_calls == 1 else original_aux(value)
+            if auxiliary_calls == 1:
+                return first   # auxiliary collision with scalar pool
+            if auxiliary_calls == 3:
+                return first_auxiliary
+            actual = original_aux(value)
+            if auxiliary_calls == 2:
+                first_auxiliary = actual
+            return actual
         try:
             with patch.object(D, '_commit_scalar', side_effect=reject_twice), patch.object(D, '_commit_aux', side_effect=auxiliary_collision):
                 material = D.derive(root, coords)
@@ -173,8 +182,8 @@ class DerivationTests(unittest.TestCase):
                 commitments = [v for row in material.commitments for v in row] + material.aux_commitments
                 self.assertEqual(len(set(commitments)), len(commitments))
                 self.assertNotIn(structural_der, commitments)
-                self.assertEqual(calls, sum(map(len, material.scalars)) + 2)
-                self.assertEqual(auxiliary_calls, len(material.auxiliary) + 1)
+                self.assertEqual(calls, sum(map(len, material.scalars)) + 3)
+                self.assertEqual(auxiliary_calls, len(material.auxiliary) + 2)
                 self.assertNotEqual(material.scalars[0][0].hex(), vector['scalars'][0][0])
                 self.assertNotEqual(material.auxiliary[0].hex(), vector['auxiliary'][0])
             finally:
