@@ -59,6 +59,15 @@ class Reader:
             raise ValueError('length exceeds limit')
         return self.take(length)
 
+    def skip_blob(self, maximum=MAX_BYTES):
+        length = self.number()
+        if length > maximum:
+            raise ValueError('length exceeds limit')
+        if length > len(self.raw) - self.at:
+            raise ValueError('truncated binary data')
+        self.at += length
+        return length
+
     def end(self):
         if self.at != len(self.raw):
             raise ValueError('unexpected trailing bytes')
@@ -143,7 +152,7 @@ def unsigned_shape(raw):
         if outpoint in outpoints:
             raise ValueError('duplicate transaction input')
         outpoints.add(outpoint)
-        if reader.blob(10_000):
+        if reader.skip_blob(10_000):
             raise ValueError('unsigned transaction has scriptSig')
         reader.take(4)
     outputs = reader.number()
@@ -155,7 +164,7 @@ def unsigned_shape(raw):
         total += value
         if total > 21_000_000 * 100_000_000:
             raise ValueError('transaction amount exceeds money range')
-        reader.blob(10_000)
+        reader.skip_blob(10_000)
     reader.take(4)
     reader.end()
     return inputs, outputs
@@ -258,13 +267,15 @@ def serialize_unsigned(tx):
             + tx['locktime'].to_bytes(4, 'little'))
 
 
-def funding_output(raw, selected):
+def funding_output(raw, selected, expected_script=None):
     """Parse full funding bytes and compute the non-witness txid locally.
 
     No chain inclusion/confirmation claim follows from a transaction alone.
     """
     if type(selected) is not int or not 0 <= selected < MAX_IO:
         raise ValueError('funding output index out of bounds')
+    if expected_script is not None and type(expected_script) is not bytes:
+        raise ValueError('expected immutable funding script')
     reader = Reader(raw)
     version = reader.take(4)
     has_witness = reader.raw[reader.at:reader.at+2] == b'\x00\x01'
@@ -280,7 +291,7 @@ def funding_output(raw, selected):
         if prevout in seen:
             raise ValueError('duplicate funding input')
         seen.add(prevout)
-        reader.blob(10000)
+        reader.skip_blob(10000)
         reader.take(4)
     end_inputs = reader.at
     outputs = reader.number()
@@ -289,11 +300,21 @@ def funding_output(raw, selected):
     start_outputs = reader.at
     total, result = 0, None
     for index in range(outputs):
-        value, script = _output(reader)
+        value = int.from_bytes(reader.take(8), 'little')
+        if value > MAX_MONEY:
+            raise ValueError('output amount exceeds money range')
+        length = reader.skip_blob(10000)
         total += value
         if total > MAX_MONEY:
             raise ValueError('funding total exceeds money range')
         if index == selected:
+            start = reader.at - length
+            if expected_script is None:
+                script = raw[start:reader.at]
+            else:
+                if memoryview(raw)[start:reader.at] != expected_script:
+                    raise ValueError('funding script does not match owned vault')
+                script = expected_script
             result = value, script
     end_outputs = reader.at
     if has_witness:
@@ -304,7 +325,7 @@ def funding_output(raw, selected):
                 raise ValueError('funding witness count exceeds limit')
             present |= bool(items)
             for _ in range(items):
-                reader.blob()
+                reader.skip_blob()
         if not present:
             raise ValueError('superfluous funding witness serialization')
     locktime = reader.take(4)
@@ -483,7 +504,8 @@ def validate(raw, state, root, network, scratch=None, expected_version=None):
     if scratch is None:
         scratch = bytearray(10000)
     layout = build_from_root(root, coords, scratch=scratch)
-    txid, (amount, funding_script) = funding_output(inp[b'\x00'], int.from_bytes(tx['prevout'][32:], 'little'))
+    txid, (amount, funding_script) = funding_output(inp[b'\x00'], int.from_bytes(tx['prevout'][32:], 'little'),
+                                                  expected_script=layout.script_pubkey)
     if txid != tx['prevout'][:32] or not amount or funding_script != layout.script_pubkey:
         raise ValueError('funding transaction/outpoint does not match owned vault')
     # The authenticated comparison permits sharing the canonical public bytes.
@@ -515,6 +537,7 @@ def validate(raw, state, root, network, scratch=None, expected_version=None):
                                            expected_script=script if values[1] == 'legacy' else None)
             if script != change_layout.script_pubkey:
                 raise ValueError('fake PQSB change script')
+            del change_layout
             change = change_coords
             kind = 'pqsb-change'
         else:

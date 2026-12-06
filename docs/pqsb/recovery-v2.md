@@ -140,3 +140,30 @@ bounds, authority fault models and ordinary Bitcoin signing regressions are test
 separately from full replacement-device acceptance. The final execution record must
 identify the exact passing Q/companion commits and replacement-device evidence
 before calling seed-only recovery complete.
+
+### Replacement-device acceptance record
+
+The complete isolated regtest workflow passed with firmware
+`f21899459f136a9d0c92080d47584edcb4cf8d55` and companion
+`231da9b2cb6cddd6758ebaaa55d996743cf0c9f0`, using a 512 KiB frozen Q simulator
+(binary SHA-256 `3a31ad5d4fa67fc98a70034cb7bd1b2d44c7b7688d1e68f6ad20ed3e3adc8b06`).
+Replacement B used a different UID, erased local journal, actual mnemonic-entry
+UI and the original passphrase. Its fresh companion received no original public
+export, account identifier, database, UID or counter.
+
+B generated and read back 35,378,528 bytes covering 3,328 vaults in 104 wallets.
+The complete workflow took 938.229 seconds; the bulk scan took 28.107 seconds
+with 106 block-body fetches and 10,918 cache hits. All four funded fixtures were
+found with identical scripts, identities and outpoint-to-coordinate mappings:
+Legacy 92 account 0 receive 0; SegWit 64 account 0 receive 7 and change 3;
+SegWit 64 account 1 receive 2. Wrong-passphrase emptiness, an initially empty
+0–3 range followed by expansion to 4–7, cancellation and a fresh seed-only
+restart also passed. Every recovered spending PSBT was rejected on B with
+missing trusted authority history; its journal remained erased.
+
+This proves seed/passphrase-only discovery within the documented bounds, not
+full spend recovery or physical-device behavior. The later Legacy memory fixes
+change signing revalidation/finalization; the exact recovery-tested commit is
+retained above rather than relabeling that run as a later-source test. The
+portable recovery harness and machine-readable acceptance record are delivered
+with F6. Live Legacy signing remains a separate gate.

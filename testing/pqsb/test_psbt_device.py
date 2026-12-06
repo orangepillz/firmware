@@ -157,6 +157,34 @@ class DeviceTests(unittest.TestCase):
                 self.assertEqual(txid, P._dsha(raw))
                 self.assertEqual(output, tx['outputs'][index])
 
+    def test_bounded_script_checks_without_discarded_copies(self):
+        tx = P.parse_unsigned(self.funding)
+        script = b'\x42' * 10000
+        tx['outputs'] = [(100000, script), (1, b'\x51')]
+        raw = P.serialize_unsigned(tx)
+        take = P.Reader.take
+        def bounded_take(reader, size):
+            self.assertLessEqual(size, 36, 'discarded script was copied')
+            return take(reader, size)
+        with patch.object(P.Reader, 'take', bounded_take):
+            self.assertEqual(P.unsigned_shape(raw), (1, 2))
+            txid, output = P.funding_output(raw, 0, expected_script=script)
+            self.assertEqual(txid, P._dsha(raw))
+            self.assertIs(output[1], script)
+            with self.assertRaises(ValueError):
+                P.funding_output(raw, 0, expected_script=script[:-1]+b'\x43')
+            self.assertEqual(P.funding_output(raw, 1, expected_script=b'\x51')[1], (1, b'\x51'))
+        for blob, maximum in ((b'\x03ab', 10), (b'\x03abc', 2),
+                              (b'\xfd\x01\x00x', 10), (b'\xfd', 10000)):
+            with self.subTest(blob=blob), self.assertRaises(ValueError):
+                P.Reader(blob).skip_blob(maximum)
+        reader = P.Reader(b'\x03abc')
+        self.assertEqual(reader.skip_blob(3), 3)
+        reader.end()
+        for bad in (raw[:-5], raw+b'x'):
+            with self.assertRaises(ValueError): P.unsigned_shape(bad)
+            with self.assertRaises(ValueError): P.funding_output(bad, 0, expected_script=script)
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--companion',required=True)
     args=parser.parse_args()
