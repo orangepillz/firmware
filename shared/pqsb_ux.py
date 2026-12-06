@@ -365,7 +365,7 @@ async def _enroll():
     if selected is None: return
     profile = profiles[selected]
     if not await _confirm('Enroll %s / %s / %d?\n\nProfile numbers describe classical work '
-            'parameters, not guaranteed quantum security.\n\nVersion 2: seed/passphrase-only '
+            'parameters, not guaranteed quantum security.\n\nPQSB v1: seed/passphrase-only '
             'discovery. Signing still requires this device\'s trusted history. Only wallets '
             'generated with fresh Q entropy and sealed provenance can enroll. Imported or '
             'restored seeds use Discover funds. Fresh PIN creates the next sequential account.' %
