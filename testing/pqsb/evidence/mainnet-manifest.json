@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "scope": "Offline mainnet-format native Q simulator, modeled SE/flash, synthetic funding, no broadcast or physical hardware",
+  "firmware_commit": "8c878e484276fb69e64db4f23d982179d17e066a",
+  "companion_commit": "231da9b2cb6cddd6758ebaaa55d996743cf0c9f0",
+  "simulator_binary_sha256": "db5d26817354a52be7b936628fb5f660be1c48eb81abe2d80d724ebdfa17414f",
+  "artifacts": [
+    {
+      "path": "mainnet-segwit-review6-01.json",
+      "original_workspace_path": "f7-mainnet-segwit-review6-01/evidence.json",
+      "sha256": "ae298e1ef6614802d8054bbf4bc4b9451bab1d6502345aa2311dac7b31ff25f2",
+      "bytes": 5488,
+      "result": "passed"
+    },
+    {
+      "path": "mainnet-legacy-review6-06.json",
+      "original_workspace_path": "f7-mainnet-legacy-review6-06/evidence.json",
+      "sha256": "d588276e6f6f0779870abdf424902ad58fbb4987078a6897c2bb76d8cc6cd9ba",
+      "bytes": 5502,
+      "result": "passed"
+    }
+  ],
+  "legacy": "passed"
+}
