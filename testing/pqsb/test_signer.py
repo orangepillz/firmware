@@ -229,6 +229,16 @@ class SignerTests(unittest.TestCase):
                 operation.approve(operation.binding) if when=='review' else operation.prepare_commit()
             self.assertEqual(operation.phase,'closed')
             self.assertIsNone(self.manager.pending)
+        # A self-consistent replacement packet still cannot replace the
+        # separately retained user-approved binding during reconstruction.
+        operation=self.found()
+        operation.request.psbt.outputs[0][b'\xfa']=b'new-self-consistent-packet'
+        operation.request.psbt.global_map[P.proprietary(2)]=P.request_binding(operation.request.psbt)
+        with self.assertRaisesRegex(ValueError,'request changed during search'):
+            operation.prepare_commit()
+        self.assertEqual(operation.phase,'closed')
+        self.assertIsNone(self.manager.pending)
+        self.cannot_export()
         operation=self.signer.Signing(self.raw)
         self.login()
         with self.assertRaises(ValueError):operation.approve(operation.binding)
