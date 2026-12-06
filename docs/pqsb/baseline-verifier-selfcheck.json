@@ -1,0 +1,19 @@
+{
+  "scope": "File verification only; development key0, vendor-unsigned; no hardware/release claim",
+  "pubkey_num": 0,
+  "hw_compat": "Q1",
+  "ecdsa_correct": true,
+  "version": "1.5.3Q",
+  "timestamp_bcd": "2612051837380000",
+  "dfu_payload_matches_bin": true,
+  "matches_unsigned_build": null,
+  "binary": {
+    "bytes": 1179648,
+    "sha256": "f8a8fc529e227aff1a31afe04d9bf30b8fc2c9107e0ac738e815061b2a28074c"
+  },
+  "dfu": {
+    "bytes": 1179957,
+    "sha256": "da4231f5768519eaf980c38436adef6c7075904e4e938925a2aa5b62c2d8a3eb"
+  },
+  "public_key_sha256": "b307f95ab9738bb2394d02e0f42b3577f1ef6c84e27711a3e265736e1095a123"
+}

@@ -2,7 +2,7 @@
 
 Status: firmware F1–F5 and companion C0–C2 are merged. Enumerable v2 replacement-device discovery
 has passed its isolated regtest acceptance; companion R-C and firmware R-Q are merged.
-F6 acceptance and F7 final artifacts remain outstanding. Original requirements are preserved
+F6 acceptance is merged; F7 final artifact delivery is in progress. Original requirements are preserved
 in [requirements.md](requirements.md). The [deterministic wallet / watch-only /
 PSBT / BBQr amendment](amendment-deterministic-watch-only.md) supersedes conflicting
 original options: BIP39 deterministic recovery, genuine PSBT and two-way BBQr are
@@ -58,8 +58,8 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 | 3 | Deterministic BIP39 derivation, finite public export and durable signing state | Cross-implementation vectors; context separation; exact result commit; fail-closed recovery | [PR 3](https://github.com/orangepillz/firmware/pull/3) merged `25551681`; CLEAN review of `8d8da1d6`; 43 host tests, native vectors/model, Q build, three-chain simulator and hosted checks passed; see [authority.md](authority.md) |
 | 4 | Crypto engine, PQSB PSBT parsing and independent authorization | Both constructions; real PSBT field preservation/finalization; reject fake change and invalid search edits; Q target fit | [PR 4](https://github.com/orangepillz/firmware/pull/4) merged `f48fdd15`; CLEAN review of `4feb059b`; both native signing lifecycles at 512 KiB, all 26 crypto vectors, Q build and hosted checks passed |
 | 5 | Q flow and required BBQr send/receive | Actual P PSBT scans and signed P/T export; bounded multipart handling, microSD and progress/resume | [PR 5](https://github.com/orangepillz/firmware/pull/5) rebase-merged `b91f5005`; CLEAN review `8ef5e3ac`; both full frozen 512 KiB GUI workflows, offline mainnet SegWit, 86 focused tests, 10 crypto tests, Q build and hosted jobs passed |
-| 6 | Joint regtest, adversarial and wallet regressions | Deterministic recovery -> public import -> funding discovery -> PSBT -> actual BBQr -> Q signing -> reconciliation -> Core acceptance/mining; irreversible state | [PR 7](https://github.com/orangepillz/firmware/pull/7) under review on merged R-Q; both current-build regtest flows, recovery, ordinary wallet and upstream regression evidence retained in `testing/pqsb/evidence/` |
-| 7 | Mainnet offline verification and Q artifact | Complete network handling, development-signed Q artifact with provenance/hash, usage and recovery docs | Pending PR 6 |
+| 6 | Joint regtest, adversarial and wallet regressions | Deterministic recovery -> public import -> funding discovery -> PSBT -> actual BBQr -> Q signing -> reconciliation -> Core acceptance/mining; irreversible state | [PR 7](https://github.com/orangepillz/firmware/pull/7) rebase-merged `9245f21c`; final CLEAN `897b0cc7`; bounded subprocess cleanup and v1-mode findings fixed; both current-build regtest flows, recovery, ordinary wallet and upstream regression evidence retained in `testing/pqsb/evidence/` |
+| 7 | Mainnet offline verification and Q artifact | Complete network handling, development-signed Q artifact with provenance/hash, usage and recovery docs | Offline SegWit/Legacy mainnet acceptance passed; final artifact package in progress |
 
 ### Companion sequence and authoritative protocol
 
@@ -172,7 +172,7 @@ the production signing gates merely by compiling.
   journal fault models and frozen Q workflows have passed their recorded gates;
   replacement-device acceptance passed at the exact pair recorded in recovery-v2.md.
   Live v2 Legacy signing also passed at `8c878e48`, including offline mainnet.
-  Portable acceptance delivery and the final firmware artifact remain outstanding;
+  Portable acceptance is merged; the final firmware artifact remains outstanding;
   independent review is repeated after each source change.
 
 This record must be updated with each actual PR, reviewed head, validation result,
@@ -189,3 +189,20 @@ It uses the merged R-Q production code and companion `231da9b2`. Tests enforce
 changes, and isolate permissive Legacy mining from standard SegWit policy.
 Historical results retain their original commit/binary attribution; simulator
 flash/SE and browser fake-camera results are not physical-device measurements.
+
+## Offline mainnet and artifact qualification
+
+Both constructions passed actual 512 KiB frozen-Q mainnet-format workflows using
+synthetic funding and no broadcast. See [delivery-workflows.md](delivery-workflows.md)
+for the exact tested source/binary pair and retained evidence. All production
+firmware code is unchanged from the fully tested `8c878e48` tree; subsequent
+increments contain tests, documentation and build-verification tooling.
+
+The final artifact uses development key 0 and is vendor-unsigned. Follow
+[artifact-reproduction.md](artifact-reproduction.md) and
+[artifact-checklist.md](artifact-checklist.md). The external delivery manifest
+records actual BIN/DFU/ELF hashes, source/dependency/tool provenance, inspected
+signatures and independent verification against unsigned build parts. The
+checked-in template intentionally does not impersonate a completed build.
+No hardware flashing, real funding, mainnet broadcast or release publication is
+authorized by these build instructions.

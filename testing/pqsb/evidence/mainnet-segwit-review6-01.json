@@ -1,0 +1,128 @@
+{
+  "scope": "Actual Q GUI + native engine; PUBLIC synthetic funding; modeled SE/file flash; no broadcast or physical Q claim",
+  "construction": "segwit-pins",
+  "network": "main",
+  "derivation_version": 2,
+  "profile": 64,
+  "output": "/Users/danieldresner/src/pqsb-q/f7-mainnet-segwit-review6-01",
+  "qr": {
+    "receive": {
+      "frames": 9,
+      "bytes": 4064,
+      "sha256": "9403e2bc4b07ec192ed5e74624ec6e74952f1135ecf9b070a575cf1e17277729"
+    },
+    "change": {
+      "frames": 9,
+      "bytes": 4063,
+      "sha256": "573ec2ef535e5d7a5f825eb5b0fa34860185b5791ad20c6835eab1a0d4b8c2f1"
+    },
+    "signed": {
+      "frames": 14,
+      "bytes": 6496,
+      "sha256": "fbf27c036acd631b200103305a270c882bd469ed3696f2822e2692b8861f4dc5"
+    },
+    "transaction": {
+      "frames": 9,
+      "bytes": 4038,
+      "sha256": "5b7d97b4fbd1e8b73a186a7c65f98431418fc11030dec189c9419a944e28d247"
+    },
+    "reexport": {
+      "frames": 14,
+      "bytes": 6496,
+      "sha256": "fbf27c036acd631b200103305a270c882bd469ed3696f2822e2692b8861f4dc5"
+    }
+  },
+  "stages": {
+    "fresh_v2_mainnet_setup": {
+      "elapsed_seconds": 3.552,
+      "heap_allocated": 303296,
+      "heap_free": 214784
+    },
+    "allocated_and_exported": {
+      "elapsed_seconds": 16.236,
+      "heap_allocated": 320768,
+      "heap_free": 197312
+    },
+    "committed": {
+      "elapsed_seconds": 24.332,
+      "heap_allocated": 321152,
+      "heap_free": 196928
+    },
+    "reexported": {
+      "elapsed_seconds": 39.498,
+      "heap_allocated": 321600,
+      "heap_free": 196672
+    }
+  },
+  "heap_requested": "512k",
+  "acceptance_heap_bytes": 524288,
+  "simulator_binary": "/Users/danieldresner/src/pqsb-q/firmware/external/micropython/ports/unix/coldcard-mpy-pqsb-review6-bounded",
+  "firmware_commit": "8c878e484276fb69e64db4f23d982179d17e066a",
+  "firmware_tracked_dirty": [],
+  "firmware_submodule_status": [
+    " 650c54b5215a7cfe077cd02bb83c884aa984d32c external/ckcc-protocol (v1.6.0)",
+    " 4d9af8424ac9183cb3cbb546978c4d05190231e9 external/libngu (4d9af84)",
+    " a34a75bd5041d3ade99a17f5b03dab17d89092f1 external/libngu/libs/bech32 (remotes/origin/bugfix-9-ga34a75b)",
+    " 90f763141b7930609f1888e118064df4e836ecc8 external/libngu/libs/cifra (heads/main)",
+    "-9e70825d1e1cbf7988cf36981774300066580ea7 external/libngu/libs/esp-idf",
+    "-ab754d5924168d027bfc2eeed7881b9b2e469535 external/libngu/libs/mpy",
+    " 6e2c8bc4ecdc6e71dbe7a368f360d8d453ce435d external/libngu/libs/secp256k1 (v0.8.0)",
+    " 3d227feca2b5067fbd024a30d7118cf148d0d3df external/micropython (mk3-peak-18-g3d227feca)",
+    "-d270f79aa16dd8fd4ae3b6c14544283dcb992e9c external/micropython/lib/asf4",
+    "-43a6e6bd3bbc03dc501e16b89fba0ef042ed3ea0 external/micropython/lib/axtls",
+    "-35aaec4418ad78628a3b935885dd189d41ce779b external/micropython/lib/berkeley-db-1.xx",
+    "-c8b9823f68c6af0fa52e2c4e009aba4dbf257232 external/micropython/lib/btstack",
+    "-e9de7e35f2339598b16cbb375f9992643ed81209 external/micropython/lib/libffi",
+    "-5c5d513093075f7245ea522101b17c50aa579af2 external/micropython/lib/libhydrogen",
+    "-159e31b689577dbf69cf0683bbaffbd71fa5ee10 external/micropython/lib/lwip",
+    "-3f8d78411a26e833db18d9fbde0e2f0baeda87f0 external/micropython/lib/mbedtls",
+    "-97ce3eacaaa79e8ed6cf71717149ced4f5328ee7 external/micropython/lib/mynewt-nimble",
+    "-7a4c9d946cf1801771fc180acdbf7b878f270093 external/micropython/lib/nrfx",
+    "-b618cb1d521cc9e133bdcd0fca154dee2d925dfe external/micropython/lib/nxp_driver",
+    "-493ed000ddfc21aa1db933f5477dba52ac841aac external/micropython/lib/pico-sdk",
+    " c1b7a415778247dd3881a1f3d11ea02190cbc94d external/micropython/lib/stm32lib (F0-1.9.0+F4-1.16.0+F7-1.7.0+G4-1.3.0+H7-1.6.0+L0-1.11.2+L4-1.17.0+WB-1.10.0+WL-1.1.0-32-gc1b7a41)",
+    "-a6b916ba85bef6aad50f1652532b02984dfe2484 external/micropython/lib/tinyusb",
+    " 11347d83f4eb325b10676a4eb8e17deccfe0df44 external/mpy-qr (heads/master)",
+    "-7e32bf9d8117ee4c8f6a1d138b814fc24bf4c906 misc/gpu/external/cmsis_device_c0",
+    "-4c5e3e45a8478a33decb1f45d663f485f89c459b misc/gpu/external/stm32c0xx_hal_driver"
+  ],
+  "firmware_submodule_tracked_dirty": {
+    "external/ckcc-protocol": [],
+    "external/libngu": [],
+    "external/libngu/libs/bech32": [
+      " M ref/c/segwit_addr.c",
+      " M ref/c/segwit_addr.h"
+    ],
+    "external/libngu/libs/cifra": [],
+    "external/libngu/libs/secp256k1": [],
+    "external/micropython": [],
+    "external/micropython/lib/stm32lib": [],
+    "external/mpy-qr": []
+  },
+  "firmware_full_status": [
+    " M external/libngu",
+    " M external/micropython"
+  ],
+  "companion_commit": "231da9b2cb6cddd6758ebaaa55d996743cf0c9f0",
+  "companion_tracked_dirty": [],
+  "companion_submodule_status": [],
+  "companion_submodule_tracked_dirty": {},
+  "companion_full_status": [],
+  "simulator_binary_sha256": "db5d26817354a52be7b936628fb5f660be1c48eb81abe2d80d724ebdfa17414f",
+  "device_chain_after_seed_and_passphrase": "BTC",
+  "fresh_v2_provenance": true,
+  "wallet_id": "1cf5c0044c1ebe0c007f81dfef1eb3cdad307ab0303ce073c44f34ec630933c4",
+  "ram_pause_resume": true,
+  "search_seconds": 6.133,
+  "device_replay_rejected": true,
+  "txid": "8a73546de6fafe63f28c8ac24c91abf3572477f062b50f6184498b87e9a2aeb9",
+  "consensus_verified": true,
+  "changed_output_rejected": true,
+  "new_intent_replay_rejected": true,
+  "exact_reexport": true,
+  "request_bytes": 2580,
+  "request_frames": 5,
+  "signed_psbt_bytes": 6496,
+  "transaction_bytes": 4038,
+  "elapsed_seconds": 39.865
+}

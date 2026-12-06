@@ -1,0 +1,207 @@
+{
+  "format": "pqsb-q-development-artifact",
+  "version": 1,
+  "status": "pending",
+  "recorded_at_utc": null,
+  "sources": [
+    {
+      "role": "firmware",
+      "url": null,
+      "commit": null,
+      "worktree_dirty": null,
+      "tracked_diff_sha256": null,
+      "reviewed_prs": []
+    },
+    {
+      "role": "companion",
+      "url": null,
+      "commit": null,
+      "worktree_dirty": null,
+      "tracked_diff_sha256": null,
+      "reviewed_prs": []
+    }
+  ],
+  "dependencies": [],
+  "tools": [
+    {
+      "name": "arm-none-eabi-gcc",
+      "version": null,
+      "executable_sha256": null,
+      "package_sha256": null
+    },
+    {
+      "name": "mpy-cross",
+      "version": null,
+      "executable_sha256": null,
+      "package_sha256": null
+    },
+    {
+      "name": "python",
+      "version": null,
+      "executable_sha256": null,
+      "package_sha256": null
+    },
+    {
+      "name": "signit",
+      "version": null,
+      "executable_sha256": null,
+      "package_sha256": null
+    },
+    {
+      "name": "rustc",
+      "version": null,
+      "executable_sha256": null,
+      "package_sha256": null
+    },
+    {
+      "name": "cargo",
+      "version": null,
+      "executable_sha256": null,
+      "package_sha256": null
+    },
+    {
+      "name": "bitcoin-core",
+      "version": null,
+      "executable_sha256": null,
+      "package_sha256": null
+    },
+    {
+      "name": "chrome",
+      "version": null,
+      "executable_sha256": null,
+      "package_sha256": null
+    },
+    {
+      "name": "node",
+      "version": null,
+      "executable_sha256": null,
+      "package_sha256": null
+    }
+  ],
+  "build": {
+    "board": "COLDCARD_Q1",
+    "debug_build": 0,
+    "host": null,
+    "commands": [],
+    "environment": {},
+    "log_path": null,
+    "log_sha256": null,
+    "exit_code": null,
+    "rng_code_check": "pending",
+    "section_sizes": null
+  },
+  "artifacts": [
+    {
+      "name": "firmware-signed.dfu",
+      "path": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "name": "firmware-signed.bin",
+      "path": null,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "name": "firmware.elf",
+      "path": null,
+      "bytes": null,
+      "sha256": null
+    }
+  ],
+  "signature_inspection": {
+    "status": "pending",
+    "pubkey_num": null,
+    "hw_compat": null,
+    "ecdsa_correct": null,
+    "version_string": null,
+    "timestamp_utc": null,
+    "bin_check_log": null,
+    "dfu_check_log": null
+  },
+  "tests": [
+    {
+      "name": "host-and-native-vectors",
+      "result": "pending",
+      "command": null,
+      "source_commit": null,
+      "binary_sha256": null,
+      "evidence_path": null,
+      "evidence_sha256": null,
+      "exit_code": null,
+      "scope": "All supported parameter layouts; not full per-profile searches"
+    },
+    {
+      "name": "q-512-gui",
+      "result": "pending",
+      "command": null,
+      "source_commit": null,
+      "binary_sha256": null,
+      "evidence_path": null,
+      "evidence_sha256": null,
+      "exit_code": null,
+      "scope": "Simulator hardware models, not physical Q"
+    },
+    {
+      "name": "isolated-regtest",
+      "result": "pending",
+      "command": null,
+      "source_commit": null,
+      "binary_sha256": null,
+      "evidence_path": null,
+      "evidence_sha256": null,
+      "exit_code": null,
+      "scope": "Owned disposable node only"
+    },
+    {
+      "name": "ordinary-bitcoin-regression",
+      "result": "pending",
+      "command": null,
+      "source_commit": null,
+      "binary_sha256": null,
+      "evidence_path": null,
+      "evidence_sha256": null,
+      "exit_code": null,
+      "scope": "Actual Q simulator, ordinary PSBT"
+    },
+    {
+      "name": "replacement-discovery",
+      "result": "pending",
+      "command": null,
+      "source_commit": null,
+      "binary_sha256": null,
+      "evidence_path": null,
+      "evidence_sha256": null,
+      "exit_code": null,
+      "scope": "Different modeled UID; no recovered spending authority"
+    },
+    {
+      "name": "mainnet-format-offline",
+      "result": "pending",
+      "command": null,
+      "source_commit": null,
+      "binary_sha256": null,
+      "evidence_path": null,
+      "evidence_sha256": null,
+      "exit_code": null,
+      "scope": "Synthetic funding; no node or broadcast"
+    }
+  ],
+  "boundaries": {
+    "vendor_signed": false,
+    "hardware_flashed": false,
+    "release_published": false,
+    "physical_q_validated": false,
+    "mainnet_broadcast": false,
+    "byte_identical_rebuild_claimed": false
+  },
+  "independent_verification": {
+    "status": "pending",
+    "verifier_sha256": null,
+    "report_path": null,
+    "report_sha256": null,
+    "exit_code": null,
+    "matches_unsigned_build": null
+  }
+}

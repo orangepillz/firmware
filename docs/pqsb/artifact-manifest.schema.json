@@ -1,0 +1,654 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PQSB Q development artifact evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "status",
+    "recorded_at_utc",
+    "sources",
+    "dependencies",
+    "tools",
+    "build",
+    "artifacts",
+    "signature_inspection",
+    "tests",
+    "boundaries",
+    "independent_verification"
+  ],
+  "properties": {
+    "format": {
+      "const": "pqsb-q-development-artifact"
+    },
+    "version": {
+      "const": 1
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "qualified-development-artifact"
+      ]
+    },
+    "recorded_at_utc": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "url",
+          "commit",
+          "worktree_dirty",
+          "tracked_diff_sha256",
+          "reviewed_prs"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "firmware",
+              "companion"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "worktree_dirty": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "tracked_diff_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "reviewed_prs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repository",
+          "path",
+          "commit",
+          "worktree_dirty",
+          "patch_sha256",
+          "content_sha256"
+        ],
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "worktree_dirty": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "patch_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "content_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "version",
+          "executable_sha256",
+          "package_sha256"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "executable_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "package_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "board",
+        "debug_build",
+        "host",
+        "commands",
+        "environment",
+        "log_path",
+        "log_sha256",
+        "exit_code",
+        "rng_code_check",
+        "section_sizes"
+      ],
+      "properties": {
+        "board": {
+          "const": "COLDCARD_Q1"
+        },
+        "debug_build": {
+          "const": 0
+        },
+        "host": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "environment": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "log_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "log_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rng_code_check": {
+          "enum": [
+            "pending",
+            "passed",
+            "failed"
+          ]
+        },
+        "section_sizes": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "text": {
+              "type": "integer"
+            },
+            "data": {
+              "type": "integer"
+            },
+            "bss": {
+              "type": "integer"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "path",
+          "bytes",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "signature_inspection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "pubkey_num",
+        "hw_compat",
+        "ecdsa_correct",
+        "version_string",
+        "timestamp_utc",
+        "bin_check_log",
+        "dfu_check_log"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "passed",
+            "failed"
+          ]
+        },
+        "pubkey_num": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "enum": [
+            null,
+            0
+          ]
+        },
+        "hw_compat": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            null,
+            "Q1"
+          ]
+        },
+        "ecdsa_correct": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "version_string": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timestamp_utc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bin_check_log": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dfu_check_log": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "result",
+          "command",
+          "source_commit",
+          "binary_sha256",
+          "evidence_path",
+          "evidence_sha256",
+          "exit_code",
+          "scope"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "pending",
+              "passed",
+              "failed",
+              "skipped",
+              "incomplete"
+            ]
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_commit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "binary_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "evidence_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "exit_code": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "boundaries": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vendor_signed",
+        "hardware_flashed",
+        "release_published",
+        "physical_q_validated",
+        "mainnet_broadcast",
+        "byte_identical_rebuild_claimed"
+      ],
+      "properties": {
+        "vendor_signed": {
+          "const": false
+        },
+        "hardware_flashed": {
+          "const": false
+        },
+        "release_published": {
+          "const": false
+        },
+        "physical_q_validated": {
+          "const": false
+        },
+        "mainnet_broadcast": {
+          "const": false
+        },
+        "byte_identical_rebuild_claimed": {
+          "const": false
+        }
+      }
+    },
+    "independent_verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "verifier_sha256",
+        "report_path",
+        "report_sha256",
+        "exit_code",
+        "matches_unsigned_build"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "passed",
+            "failed"
+          ]
+        },
+        "verifier_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "report_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "report_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "matches_unsigned_build": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "qualified-development-artifact"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "recorded_at_utc": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sources": {
+            "items": {
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "commit": {
+                  "type": "string"
+                },
+                "worktree_dirty": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "artifacts": {
+            "items": {
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "sha256": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "build": {
+            "properties": {
+              "exit_code": {
+                "const": 0
+              },
+              "rng_code_check": {
+                "const": "passed"
+              },
+              "log_path": {
+                "type": "string"
+              },
+              "log_sha256": {
+                "type": "string"
+              }
+            }
+          },
+          "signature_inspection": {
+            "properties": {
+              "status": {
+                "const": "passed"
+              },
+              "pubkey_num": {
+                "const": 0
+              },
+              "hw_compat": {
+                "const": "Q1"
+              },
+              "ecdsa_correct": {
+                "const": true
+              },
+              "bin_check_log": {
+                "type": "string"
+              },
+              "dfu_check_log": {
+                "type": "string"
+              }
+            }
+          },
+          "independent_verification": {
+            "properties": {
+              "status": {
+                "const": "passed"
+              },
+              "verifier_sha256": {
+                "type": "string"
+              },
+              "report_path": {
+                "type": "string"
+              },
+              "report_sha256": {
+                "type": "string"
+              },
+              "exit_code": {
+                "const": 0
+              },
+              "matches_unsigned_build": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
