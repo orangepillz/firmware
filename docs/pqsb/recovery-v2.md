@@ -162,8 +162,21 @@ restart also passed. Every recovered spending PSBT was rejected on B with
 missing trusted authority history; its journal remained erased.
 
 This proves seed/passphrase-only discovery within the documented bounds, not
-full spend recovery or physical-device behavior. The later Legacy memory fixes
-change signing revalidation/finalization; the exact recovery-tested commit is
-retained above rather than relabeling that run as a later-source test. The
+full spend recovery or physical-device behavior. Later Legacy memory fixes
+release duplicate signing state, avoid discarded script copies, and check
+duplicate commitments against existing public rows instead of growing a hash
+set. All 52 v1/v2 native vectors remain exact at `8c878e48`. The recovery-tested
+commit is retained above rather than relabeling that run as a later-source test. The
 portable recovery harness and machine-readable acceptance record are delivered
-with F6. Live Legacy signing remains a separate gate.
+with F6. Live Legacy regtest also passed at `8c878e48` / companion `231da9b2`: 823.688
+seconds total, including 598.758 seconds of search, with native LCD/browser-camera
+P/T exchange, consensus validation, explicit isolated miner submission, reorg,
+replay rejection and exact re-export. Its frozen simulator SHA-256 is
+`db5d26817354a52be7b936628fb5f660be1c48eb81abe2d80d724ebdfa17414f`.
+Offline mainnet Legacy passed on the same binary with synthetic funding only:
+1,557.298 seconds total, including 1,467.410 seconds of native search, genuine
+PSBT/LCD BBQr return, independent consensus verification, mutation/replay
+rejection and exact re-export. No mainnet broadcast was performed. Current-build
+SegWit regtest passed in 74.987 seconds, offline mainnet SegWit in 39.865 seconds,
+and ordinary P2WPKH regtest signing/mining in 13.531 seconds. These are host
+simulator observations, not physical-Q timing guarantees.

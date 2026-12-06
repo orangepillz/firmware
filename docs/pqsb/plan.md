@@ -69,7 +69,7 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 | C1 | PQSB: public wallet import, persistence, allocation, chain tracking | Multiple named watch-only wallets, finite receive/change pools, backup/merge/rescan, local Core RPC kept server-side, pending/confirmed/conflicted/reorg semantics; no secret flow invocation | [PQSB PR 2](https://github.com/orangepillz/PQSB/pull/2) merged `70e8f111`; CLEAN after rendered-wallet switch and exact backup-byte fixes; 55 tests, Core regtest tracking and Chrome passed |
 | C2 | PQSB: PSBT builder, BBQr animation/camera and result reconciliation | Genuine PSBT bytes as type P, returned P/T, supported-input and change checks, Legacy funding PSBT, bounded codec and real rendered-frame tests | [PQSB PR 3](https://github.com/orangepillz/PQSB/pull/3) merged `02963c1c`; CLEAN at `5d356f65` after fixing known-funded Legacy target reuse; 97 tests, 13 consensus tests, Chrome QR/camera and Core tracking pass |
 | R-C | PQSB: enumerable derivation, discovery coverage and companion workflow | Preserve v1; vectors; public scan/expansion; no secret import; discovery-only authority | [PQSB PR 4](https://github.com/orangepillz/PQSB/pull/4) rebase-merged `231da9b2`; CLEAN at `6a5c48c7`; transport/freshness/display findings fixed; 134 tests, Core bulk benchmark, Chrome and hosted checks passed |
-| R-Q | Firmware: v2 derivation and replacement-Q discovery | Different UID/fresh journal reproduces identities/scripts from seed/passphrase only; no signing authority from rescan | [PR 6](https://github.com/orangepillz/firmware/pull/6) under review; [recovery policy and acceptance evidence](recovery-v2.md); full replacement recovery, native 52-vector, context/authority/PSBT/UI tests and Q build pass. Independent CLEAN at `da21d3ae`; loaded Legacy signing memory acceptance remains outstanding |
+| R-Q | Firmware: v2 derivation and replacement-Q discovery | Different UID/fresh journal reproduces identities/scripts from seed/passphrase only; no signing authority from rescan | [PR 6](https://github.com/orangepillz/firmware/pull/6) under review; [recovery policy and acceptance evidence](recovery-v2.md); full replacement recovery, native 52-vector, context/authority/PSBT/UI tests and Q build pass. Independent CLEAN at `8c878e48`; full current-build SegWit/Legacy regtest and offline mainnet flows pass; 29 upstream BIP39 regressions and Q build/RNG checks pass |
 
 The authoritative specification lives in the PQSB fork under
 `pqai-btc-everything/implementation-app/docs/coldcard-protocol/`; firmware will
@@ -171,8 +171,9 @@ the production signing gates merely by compiling.
 - Physical Q search speed and flash/SE durability remain unmeasured. Native engine,
   journal fault models and frozen Q workflows have passed their recorded gates;
   replacement-device acceptance passed at the exact pair recorded in recovery-v2.md.
-  Live v2 Legacy signing memory acceptance and the final firmware artifact remain
-  outstanding; independent review is repeated after each source change.
+  Live v2 Legacy signing also passed at `8c878e48`, including offline mainnet.
+  Portable acceptance delivery and the final firmware artifact remain outstanding;
+  independent review is repeated after each source change.
 
 This record must be updated with each actual PR, reviewed head, validation result,
 merge SHA, artifact and blocker. Unfinished gates must not be reported as complete.
