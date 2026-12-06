@@ -1,5 +1,9 @@
 # Deterministic PQSB security architecture proposal
 
+Historical design record: the later [v2 recovery and authority policy](recovery-v2.md)
+supersedes account-discovery and new-enrollment assumptions here. Consult
+[the execution plan](plan.md) for implemented features and remaining gates.
+
 Status: design for review, incorporating the deterministic-wallet, watch-only
 web app and PSBT-over-BBQr amendment. **This document does not enable production
 creation, funding, signing or export.** It replaces the earlier nonrestorable

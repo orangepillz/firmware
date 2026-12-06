@@ -336,6 +336,10 @@ class ProvenanceTests(unittest.TestCase):
         tree=ast.parse((SHARED/'seed.py').read_text())
         users=[]
         for path in SHARED.glob('*.py'):
+            # Audit repository-owned source, not aliases into optional pinned
+            # dependencies (which need not be initialized for this host suite).
+            if path.is_symlink():
+                continue
             for fn in ast.parse(path.read_text()).body:
                 if isinstance(fn,(ast.FunctionDef,ast.AsyncFunctionDef)):
                     if any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='_prepare_generated_seed' for n in ast.walk(fn)):

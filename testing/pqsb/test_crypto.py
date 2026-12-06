@@ -83,6 +83,24 @@ class CryptoTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'repeated vault commitment'):
             S.build(material)
 
+    def test_symbolic_slots_across_chunks_and_capacity(self):
+        expected = [('commit', 0, i) for i in range(700)]
+        labels = S._Labels(expected, 700)
+        self.assertEqual(list(labels), expected)
+        self.assertTrue(all(len(chunk) <= 64 for chunk in labels.items.chunks))
+        with self.assertRaisesRegex(ValueError, 'bound'):
+            labels.append(('dummy', 1))
+        self.assertEqual(labels.pop(), expected.pop())
+        labels.remove(expected[63]); expected.pop(63)
+        labels.append(('dummy', 1)); expected.append(('dummy', 1))
+        self.assertEqual(list(labels), expected)
+        self.assertEqual(labels.index(('commit', 0, 64)), 63)
+        self.assertEqual(labels.first('commit', 0), 0)
+        labels.clear()
+        self.assertEqual(len(labels), 0)
+        with self.assertRaisesRegex(ValueError, 'underflow'):
+            labels.pop()
+
     def test_public_reconstruction_wipes_secrets_before_building(self):
         material, vector = self.material(legacy=True)
         original = S.build

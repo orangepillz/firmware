@@ -1,5 +1,10 @@
 # Deterministic derivation and device authority (F3)
 
+This is the historical v1 implementation record. Its UID/epoch-derived account
+namespace remains supported and requires public metadata for recovery. Newly
+created v2 wallets use the enumerable namespace and separate provenance policy in
+[recovery-v2.md](recovery-v2.md); do not apply the v1 account rules below to v2.
+
 This increment implements Q modules and an internal, tested API. It does not yet
 provide the payment-review UI, a PQSB signer, PSBT authorization, or the required
 BBQr round trip. Those remain F4–F6 gates. Physical Q flash/SE power-fault testing
