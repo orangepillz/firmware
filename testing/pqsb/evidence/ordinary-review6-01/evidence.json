@@ -1,0 +1,28 @@
+{
+  "scope": "Normal Q P2WPKH ECDSA approval + isolated real regtest; modeled Q SE/flash; no physical hardware",
+  "heap": "512k",
+  "account_xpub": "tpubDC7jGaaSE66Pn4dgtbAAstde4bCyhSUs4r3P8WhMVvPByvcRrzrwqSvpF9Ghx83Z1LfVugGRrSBko5UEKELCz9HoMv5qKmGq3fqnnbS5E9r",
+  "path": "m/84'/1'/0'/0/0",
+  "address": "bcrt1qupyd58ndsh7lut0et0vtrq432jvu9jtdx8fgyv",
+  "public_key": "02fe2e1db550110915ad44e1b41c7a0671a564973254730a398689a01a448d0272",
+  "fingerprint": "0f056943",
+  "funding_txid": "422f2ea5a9e9c136e57492e81fc2aaa091ba8b2cb95af22912e582ce7b281f00",
+  "funding_vout": 0,
+  "funding_block": "10d0adb73d71bbace05ef084c4b1dea630f9f5eaac093029bbd03aaccd004de4",
+  "txid": "23d929fb5fb7e4dad4842decc778d9c6c996ecac185b77a5592faa0962c99610",
+  "mined_block": "01e03616f1c5cfaefce9bbf4cb175b39f9894934ad1ff458d7c56fde999c94b6",
+  "amount": 99000,
+  "fee": 1000,
+  "policy": {
+    "allowed": true,
+    "txid": "23d929fb5fb7e4dad4842decc778d9c6c996ecac185b77a5592faa0962c99610",
+    "reason": ""
+  },
+  "consensus_verified": true,
+  "mutated_output_rejected": true,
+  "core_version": 320100,
+  "own_simulator_pid": 52442,
+  "transaction_bytes": 191,
+  "psbt_bytes": 419,
+  "elapsed_seconds": 16.532
+}

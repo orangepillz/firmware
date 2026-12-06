@@ -1,0 +1,8 @@
+{
+  "returncode": 0,
+  "elapsed_seconds": 26.33227087499108,
+  "firmware_commit": "f21899459f136a9d0c92080d47584edcb4cf8d55",
+  "binary_sha256": "3a31ad5d4fa67fc98a70034cb7bd1b2d44c7b7688d1e68f6ad20ed3e3adc8b06",
+  "harness_sha256": "a9d8939254dfd5c3eeaa16d1bfefe43700ebadf6f4a67a0ea409f399c98df541",
+  "scope": "Unchanged upstream BIP39 tests; package/library environment adapters; modeled Q only"
+}

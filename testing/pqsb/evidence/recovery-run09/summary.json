@@ -1,0 +1,53 @@
+{
+  "status": "passed-core-recovery-flow",
+  "firmware_commit": "f21899459f136a9d0c92080d47584edcb4cf8d55",
+  "companion_commit": "231da9b2cb6cddd6758ebaaa55d996743cf0c9f0",
+  "binary_sha256": "3a31ad5d4fa67fc98a70034cb7bd1b2d44c7b7688d1e68f6ad20ed3e3adc8b06",
+  "tracked_sources_clean": true,
+  "heap_kib": 512,
+  "total_seconds": 938.229,
+  "vaults": 3328,
+  "wallets": 104,
+  "export_bytes": 35378528,
+  "export_sha256": "321a0bf7e2e6af0829236d58160e2426dff5dfb8fac41e2a458677ba728ca0a7",
+  "funded": [
+    {
+      "construction": "legacy",
+      "profile": 92,
+      "account": 0,
+      "role": "receive",
+      "index": 0
+    },
+    {
+      "construction": "segwit-pins",
+      "profile": 64,
+      "account": 0,
+      "role": "change",
+      "index": 3
+    },
+    {
+      "construction": "segwit-pins",
+      "profile": 64,
+      "account": 0,
+      "role": "receive",
+      "index": 7
+    },
+    {
+      "construction": "segwit-pins",
+      "profile": 64,
+      "account": 1,
+      "role": "receive",
+      "index": 2
+    }
+  ],
+  "signing_denials": 4,
+  "bulk_seconds": 28.107,
+  "body_fetches": 106,
+  "body_cache_hits": 10918,
+  "mnemonic_entry_ui": true,
+  "wrong_passphrase": true,
+  "gap_expansion": true,
+  "cancel_restart": true,
+  "exact_review_native_vectors": "PASS 52 v1/v2 plus bounded stream; reviewed-native-vectors.log",
+  "scope": "native Q models; isolated nonstandard regtest; no physical recovery claim"
+}

@@ -1,0 +1,29 @@
+# Tested host-only upstream regression environment. Install from firmware root.
+attrs==26.1.0
+bbqr @ git+https://github.com/coinkite/BBQr.git@8dc7ef07d0d520763cc0001a885ca8d29ac8719a#subdirectory=python
+certifi==2026.11.20
+charset-normalizer==3.5.3
+./external/ckcc-protocol
+ecdsa==0.19.2
+hidapi==0.15.0
+idna==3.21
+iniconfig==2.3.1
+libusb1==3.4.0
+mnemonic==0.18
+ndeflib==0.3.3
+nfcpy==1.0.3
+onetimepass==1.0.1
+packaging==26.4
+pbkdf2==1.3
+pluggy==1.7.0
+py==1.11.0
+pyaes==1.6.1
+pyDes==2.0.1
+PyQRCode==1.2.1
+pyserial==3.5
+pytest==6.2.5
+python-secp256k1==0.2.0
+requests==2.33.0
+six==1.17.0
+toml==0.10.2
+urllib3==2.8.0
