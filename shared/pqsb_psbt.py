@@ -336,11 +336,60 @@ def _scope(mapping, allowed, own_subtypes, forbidden):
     return fields
 
 
+def peek_version(raw, maximum=MAX_REQUEST_BYTES):
+    """Bounded global version dispatch only; full validation remains mandatory.
+
+    Skip values by offsets, never materializing the unsigned transaction or other
+    large global values. Reject duplicate/non-singleton own version fields before
+    selecting any secret root. This does not validate input/output maps.
+    """
+    if type(maximum) is not int or not 1 <= maximum <= MAX_BYTES or type(raw) is not bytes or len(raw) > maximum:
+        raise ValueError('PQSB version peek exceeds byte limit')
+    reader = Reader(raw)
+    if reader.take(5) != MAGIC:
+        raise ValueError('invalid PSBT magic')
+    version = None
+    records = 0
+    while True:
+        key = reader.blob(MAX_KEY)
+        if not key:
+            break
+        records += 1
+        if records > MAX_RECORDS:
+            raise ValueError('too many global PSBT records')
+        kind, _ = key_type(key)
+        own = False
+        if kind == 252:
+            prefix, subtype, extra = proprietary_parts(key)
+            if prefix == PREFIX and subtype == 1:
+                if extra or version is not None:
+                    raise ValueError('duplicate or nonsingleton protocol version')
+                own = True
+        length = reader.number()
+        if length > len(raw) - reader.at:
+            raise ValueError('truncated global PSBT value')
+        if own:
+            if length != 2:
+                raise ValueError('invalid protocol version size')
+            value = reader.take(2)
+            if value not in (b'\x00\x01', b'\x00\x02'):
+                raise ValueError('unsupported PQSB protocol version')
+            version = int.from_bytes(value, 'big')
+        else:
+            reader.at += length
+    if version is None:
+        raise ValueError('missing PQSB protocol version')
+    return version
+
+
 def request_binding(psbt):
     global_map = dict(psbt.global_map)
     global_map.pop(proprietary(2), None)
     digest = sha256()
-    digest.update(b'COLDCARD-PQSB/REQUEST\0\0\x01')
+    version = global_map.get(proprietary(1))
+    if version not in (b'\x00\x01', b'\x00\x02'):
+        raise ValueError('unsupported PQSB protocol version')
+    digest.update(b'COLDCARD-PQSB/REQUEST\0' + version)
     for part in PSBT(global_map, psbt.inputs, psbt.outputs).parts():
         digest.update(part)
     return digest.digest()
@@ -393,7 +442,7 @@ class Request:
         self.binding = psbt.global_map[proprietary(2)]
 
 
-def validate(raw, state, root, network, scratch=None):
+def validate(raw, state, root, network, scratch=None, expected_version=None):
     """Independently reconstruct input/change before the Q displays approval.
 
     state comes only from the authenticated local journal; root belongs to the
@@ -410,8 +459,12 @@ def validate(raw, state, root, network, scratch=None):
     if tx['version'] != 2 or tx['locktime'] != LOCKTIME_MIN or tx['sequence'] != SEQUENCE_MIN:
         raise ValueError('unsupported initial transaction/search state')
     fields = _scope(psbt.global_map, (0,251), (1,2,3,4,5), (1,2,3,4,5,6))
-    if set(fields) != {1,2,3,4,5} or fields[1] != b'\x00\x01' or fields[3] != POLICY or fields[5] != b'\x00':
+    if set(fields) != {1,2,3,4,5} or fields[1] not in (b'\x00\x01', b'\x00\x02') or fields[3] != POLICY or fields[5] != b'\x00':
         raise ValueError('missing or invalid PQSB global metadata')
+    protocol = fields[1]
+    if expected_version is not None and (type(expected_version) is not int
+            or expected_version not in (1,2) or int.from_bytes(protocol,'big') != expected_version):
+        raise ValueError('protocol changed after version dispatch')
     wid, binding = fields[4], fields[2]
     if len(wid) != 32 or len(binding) != 32 or request_binding(psbt) != binding:
         raise ValueError('PQSB request binding mismatch')
@@ -420,6 +473,8 @@ def validate(raw, state, root, network, scratch=None):
     if set(fields) != {1} or inp.get(b'\x03') != b'\x01\x00\x00\x00' or b'\x00' not in inp:
         raise ValueError('missing PQSB input metadata or SIGHASH_ALL funding')
     coords = fields[1]
+    if coords[:2] != protocol:
+        raise ValueError('input coordinate version mismatch')
     values = derive._coordinates(coords)
     if values[0] != network:
         raise ValueError('wrong PQSB network')
@@ -450,6 +505,8 @@ def validate(raw, state, root, network, scratch=None):
             if change is not None:
                 raise ValueError('multiple change outputs')
             change_coords = fields[1]
+            if change_coords[:2] != protocol:
+                raise ValueError('change coordinate version mismatch')
             if change_coords == coords:
                 raise ValueError('input vault cannot receive its own change')
             _owned(state, wid, change_coords, root, change=True)

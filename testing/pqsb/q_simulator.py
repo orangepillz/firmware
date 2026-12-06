@@ -26,7 +26,18 @@ class QSimulator:
                 if self.process.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError('Q simulator startup failed: '+self.log_path.read_text())
                 time.sleep(.1)
-            self.device = ColdcardDevice(sn=str(self.socket))
+            # The socket path can appear before the native process calls listen.
+            # Retry only refused initial connections, never replace a connected
+            # client (which would reset the simulated USB encryption session).
+            while True:
+                try:
+                    self.device = ColdcardDevice(sn=str(self.socket))
+                    break
+                except RuntimeError as exc:
+                    if ('Cannot connect to simulator' not in str(exc)
+                            or self.process.poll() is not None or time.monotonic() > deadline):
+                        raise
+                    time.sleep(.1)
             self.wait(lambda: 'Ready To Sign' in self.menu(), 'normal Q menu')
             return self
         except BaseException:

@@ -90,11 +90,26 @@ class ContextTests(unittest.TestCase):
         self.secret_stash = self.stash_ns['SecretStash']
         self.blank = blank
 
+    def test_active_source_binding_is_owned_and_tracks_original_source(self):
+        expected=self.context.primary_source_binding()
+        active=self.context.active_source_binding()
+        self.assertEqual(active,expected);self.assertIsInstance(active,bytearray)
+        self.blank(active)
+        pending,target=self.capture('TREZOR')
+        self.pa.tmp_value=target;pending.activate()
+        active=self.context.active_source_binding()
+        self.assertEqual(active,expected)
+        self.blank(active)
+        self.assertEqual(self.context.active_source_binding(),expected)
+        self.pa.tmp_value=bytearray(target);self.pa.tmp_value[10]^=1
+        with self.assertRaises(ValueError):self.context.active_source_binding()
+
     def capture(self, pw, encoded=None):
         candidate = self.context.PassphraseCapture()
         binary = self.bip39.master_secret(self.bip39.b2a_words(bytes(16)), pw)
         try:
             candidate.capture(binary)
+            candidate.bind_source(self.primary)
             target = bytearray(72)
             target[0] = 1
             target[1:65] = hashlib.sha512(binary).digest()  # test stand-in for encoded HD root
@@ -197,10 +212,11 @@ class ContextTests(unittest.TestCase):
             return obj
         class SV:
             def __init__(inner, bip39pw='', bypass_tmp=False, _pqsb_capture=None):
-                inner.mode, inner.raw, inner.node = owner.secret_stash.decode(owner.primary, bip39pw, _pqsb_capture)
+                inner.secret = bytearray(owner.primary)
+                inner.mode, inner.raw, inner.node = owner.secret_stash.decode(inner.secret, bip39pw, _pqsb_capture)
             def __enter__(inner): return inner
             def __exit__(inner, *args):
-                owner.blank(inner.raw); owner.blank(inner.node)
+                owner.blank(inner.raw); owner.blank(inner.node); owner.blank(inner.secret)
         async def validate(pw): return True
         async def story(*args, **kwargs): return choice
         async def ephemeral(encoded, **kwargs):
@@ -223,6 +239,51 @@ class ContextTests(unittest.TestCase):
                   ux_show_story=story, X='X', OK='OK', goto_top_menu=lambda: None)
         extract('seed.py', {'calc_bip39_passphrase', 'set_bip39_passphrase', 'apply_pass_value'}, ns)
         return ns, candidates, make_capture, types.SimpleNamespace(dis=dis, settings=settings)
+
+    def test_both_roots_and_exact_passphrase_source_binding(self):
+        pending,target=self.capture('TREZOR')
+        v1,v2,source=pending.root,pending.root_v2,pending.source
+        self.assertNotEqual(v1,v2)
+        self.pa.tmp_value=target;pending.activate()
+        self.assertTrue(self.context.source_matches_primary())
+        primary_binding=self.context.primary_source_binding()
+        self.assertIsInstance(primary_binding,bytearray);self.assertEqual(primary_binding,source)
+        self.blank(primary_binding);self.assertTrue(any(source))
+        self.assertEqual(self.context.root_for_active(2),v2)
+        other,_=self.capture('wrong passphrase')
+        self.assertNotEqual(other.root_v2,v2);other.close()
+        self.context.clear()
+        self.assertFalse(any(v1));self.assertFalse(any(v2));self.assertFalse(any(source))
+        temporary=bytearray(72);temporary[0]=0x82
+        binary=self.bip39.master_secret(self.bip39.b2a_words(bytes(32)),'TREZOR')
+        imported=self.context.PassphraseCapture()
+        imported.capture(binary);imported.bind_source(temporary);imported.bind(target)
+        self.blank(binary);self.pa.tmp_value=target;imported.activate()
+        self.assertFalse(self.context.source_matches_primary())
+        self.assertTrue(any(self.context.root_for_active(2)))
+        self.context.clear();self.pa.tmp_value=temporary
+        self.assertFalse(self.context.source_matches_primary())
+        self.pa.tmp_value=None
+        self.assertTrue(self.context.source_matches_primary())
+
+    def test_unknown_source_and_partial_dual_capture_fail_closed(self):
+        candidate=self.context.PassphraseCapture()
+        first_root=bytearray(b'R'*64)
+        with patch.object(self.context,'root_from_binary_seed',side_effect=[first_root,RuntimeError('v2 capture failed')]):
+            with self.assertRaises(RuntimeError):candidate.capture(bytes(64))
+        self.assertFalse(any(first_root));self.assertIsNone(candidate.root);self.assertIsNone(candidate.root_v2)
+        seed=self.bip39.master_secret(self.bip39.b2a_words(bytes(16)),'')
+        candidate.capture(seed);self.blank(seed)
+        with self.assertRaises(ValueError):candidate.bind(bytes([1])+bytes(71))
+        candidate.close()
+        pending,target=self.capture('one');self.pa.tmp_value=target;pending.activate()
+        saved=self.context._active_source;self.context._active_source=None
+        self.assertFalse(self.context.source_matches_primary())
+        self.context._active_source=saved
+        self.pa.tmp_value=bytes([1])+bytes(71)
+        self.assertFalse(self.context.source_matches_primary())
+        self.assertFalse(any(saved))
+        with self.assertRaises(ValueError):self.context.root_for_active(3)
 
     def test_actual_seed_apply_cancel_failure_and_success(self):
         for choice, apply, fail in (('x', False, False), ('y', False, False), ('y', False, True), ('y', True, False)):
@@ -280,6 +341,7 @@ try:
     blank(cc); blank(sk)
 finally:
     node.blank(); blank(binary); blank(words)
+candidate.bind_source(primary)
 candidate.bind(encoded)
 PA.tmp_value = bytes(encoded)
 context.clear()

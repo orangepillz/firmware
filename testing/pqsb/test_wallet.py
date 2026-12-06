@@ -213,6 +213,43 @@ blank(root)
 print('PASS: native wallet facade allocation gate/public batch/read-only repeat/context isolation')
 """
 
+class V2(unittest.TestCase):
+    def setUp(self):
+        WalletTests.setUp(self)
+        self.master=D.root_from_binary_seed(bytes.fromhex(V['binary_seed_hex']),version=2)
+        def active(version=1):
+            self.assertEqual(version,2)
+            value=bytearray(self.master);self.roots.append(value);return value
+        self.context=types.SimpleNamespace(root_for_active=active)
+        self.patch=patch.dict(sys.modules,pqsb_context=self.context);self.patch.start();self.addCleanup(self.patch.stop)
+        def require(state):
+            if 'provenance' not in state:raise ValueError('no provenance')
+        sys.modules['pqsb_authority'].require_v2=require
+        policy=module('pqsb_v2_policy')
+        self.policy_patch=patch.dict(sys.modules,pqsb_v2_policy=policy);self.policy_patch.start();self.addCleanup(self.policy_patch.stop)
+        coords=D.encode_coordinates('regtest','segwit-pins',64,bytes(32),'receive',0,version=2)
+        tag=D.wallet_tag(self.master,coords)
+        self.manager.state,self.wid=self.journal.enroll_v2(self.journal.provision(bytes(32),7),bytes(range(12)),7,'regtest','segwit-pins',64,0,tag,tag)
+        self.wallet=module('pqsb_wallet')
+    def test_public_purpose_and_version_match_companion(self):
+        from qsb2.coldcard.public import parse_public,encode_public
+        self.assertEqual(self.wallet.accounts()[0]['derivation_version'],2)
+        self.assertEqual(self.wallet.prepare_allocate(self.wid,'receive'),[0]);self.manager.commit()
+        batch=self.wallet.export_batch(self.wid,'receive',[0])
+        self.assertEqual((batch['version'],batch['purpose']),(2,'allocated'))
+        self.assertEqual(parse_public(encode_public(batch)),batch)
+        self.assertTrue(all(not any(r) for r in self.roots))
+    def test_spent_or_missing_provenance_never_exports_allocated(self):
+        self.wallet.prepare_allocate(self.wid,'receive');self.manager.commit()
+        self.manager.state['vaults'][0]['state']=1
+        with self.assertRaises(ValueError):self.wallet.export_batch(self.wid,'receive',[0])
+        del self.manager.state['provenance']
+        with self.assertRaises(ValueError):self.wallet.export_batch(self.wid,'receive',[0])
+    def test_frozen_discovery_namespace_cannot_allocate(self):
+        self.manager.state=self.journal.freeze_allocations(self.manager.state)
+        with self.assertRaises(ValueError):self.wallet.prepare_allocate(self.wid,'receive')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--companion', required=True)
@@ -220,7 +257,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     app, V, P = vectors.fixtures(args.companion)
     D = vectors.load_firmware(app)
-    result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(WalletTests))
+    result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite([unittest.defaultTestLoader.loadTestsFromTestCase(WalletTests), unittest.defaultTestLoader.loadTestsFromTestCase(V2)]))
     if not result.wasSuccessful():
         raise SystemExit(1)
     if args.simulator:

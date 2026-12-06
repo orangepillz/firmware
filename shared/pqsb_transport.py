@@ -9,6 +9,8 @@ from io import IOBase
 from ubinascii import unhexlify
 
 MAX_REQUEST = 32768
+MAX_DISCOVERY = 2048
+MAX_DISCOVERY_ENCODED = 8192
 MAX_PARTS = 1295
 MAX_FRAME = 4296
 MAX_ENCODED = 1024000
@@ -35,11 +37,11 @@ def _body(text, encoding):
 
 
 class _Header:
-    def __init__(self, encoding, total, index):
+    def __init__(self, encoding, total, index, file_type):
         self.encoding, self.num_parts, self.which = encoding, total, index
-        self.file_type = 'P'
+        self.file_type = file_type
     def file_label(self):
-        return 'PQSB PSBT'
+        return 'PQSB PSBT' if self.file_type == 'P' else 'PQSB discovery'
 
 
 class _PartStream(IOBase):
@@ -78,7 +80,17 @@ class _PartStream(IOBase):
 
 
 class Collector:
-    def __init__(self, storage=None, progress=None):
+    def __init__(self, storage=None, progress=None, *, file_type='P', decoded_limit=MAX_REQUEST,
+                 encoded_limit=MAX_ENCODED):
+        if type(file_type) is not str or file_type not in ('P', 'J'):
+            raise ValueError('unsupported PQSB intake type')
+        ceiling = MAX_REQUEST if file_type == 'P' else MAX_DISCOVERY
+        encoded_ceiling = MAX_ENCODED if file_type == 'P' else MAX_DISCOVERY_ENCODED
+        if type(decoded_limit) is not int or not 1 <= decoded_limit <= ceiling:
+            raise ValueError('invalid PQSB decoded limit')
+        if type(encoded_limit) is not int or not 10 <= encoded_limit <= encoded_ceiling:
+            raise ValueError('invalid PQSB encoded limit')
+        self.file_type, self.decoded_limit, self.encoded_limit = file_type, decoded_limit, encoded_limit
         if storage is None:
             import glob
             glob.ALLOWED_DOWNLOAD = None
@@ -108,16 +120,16 @@ class Collector:
             raise
     def _collect(self, frame):
         if (type(frame) is not str or not 9 <= len(frame) <= MAX_FRAME or frame[:2] != 'B$'
-                or frame[2] not in 'H2Z' or frame[3] != 'P'
+                or frame[2] not in 'H2Z' or frame[3] != self.file_type
                 or any(c not in '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ' for c in frame[4:8])):
-            raise ValueError('Scan a framed PQSB PSBT (type P)')
+            raise ValueError('Scan a framed PQSB request (type %s)' % self.file_type)
         total, index = int(frame[4:6], 36), int(frame[6:8], 36)
         if not 1 <= total <= MAX_PARTS or index >= total:
             raise ValueError('Invalid PQSB frame index/count')
         if self.header is not None and self.header != frame[:6]:
             raise ValueError('Mixed PQSB scan sessions')
         self.header = frame[:6]
-        self.hdr = _Header(frame[2], total, index)
+        self.hdr = _Header(frame[2], total, index, self.file_type)
         body = frame[8:]
         raw = _body(body, frame[2])
         if not raw or len(raw) > SLOT:
@@ -135,10 +147,10 @@ class Collector:
             if len(raw) != self.parts[index] or self.storage.read_at(index * SLOT, len(raw)) != raw:
                 raise ValueError('Conflicting duplicate PQSB frame')
         else:
-            if self.encoded_size + len(frame) > MAX_ENCODED:
+            if self.encoded_size + len(frame) > self.encoded_limit:
                 raise ValueError('PQSB encoded scan exceeds limit')
-            if frame[2] != 'Z' and self.binary_size + len(raw) > MAX_REQUEST:
-                raise ValueError('PQSB request exceeds 32768 bytes')
+            if frame[2] != 'Z' and self.binary_size + len(raw) > self.decoded_limit:
+                raise ValueError('PQSB request exceeds %d bytes' % self.decoded_limit)
             padded = raw + bytes((-len(raw)) % 4)
             self.storage.write_at(index * SLOT, len(padded))[:] = padded
             self.parts[index] = len(raw)
@@ -159,16 +171,16 @@ class Collector:
                 stream = DecompIO(source, -10)
             else:
                 stream = source
-            out = bytearray(MAX_REQUEST)
+            out = bytearray(self.decoded_limit)
             size = 0
             while True:
                 # At the exact limit, read just one byte to distinguish EOF from
                 # an oversized stream. No unbounded decompression API is used.
-                here = stream.read(min(1024, MAX_REQUEST - size + 1))
+                here = stream.read(min(1024, self.decoded_limit - size + 1))
                 if not here:
                     break
-                if size + len(here) > MAX_REQUEST:
-                    raise ValueError('PQSB request exceeds 32768 bytes')
+                if size + len(here) > self.decoded_limit:
+                    raise ValueError('PQSB request exceeds %d bytes' % self.decoded_limit)
                 out[size:size+len(here)] = here
                 size += len(here)
             if source.position != self.binary_size:
@@ -182,16 +194,27 @@ class Collector:
 
 
 async def scan_request():
+    # Signing intake remains strictly P-only with the original 32768-byte limit.
+    return await _scan('P', MAX_REQUEST, MAX_ENCODED, 'Scan PQSB PSBT')
+
+
+async def scan_discovery_request():
+    # Bytes only: caller must validate the untrusted JSON request and review it.
+    return await _scan('J', MAX_DISCOVERY, MAX_DISCOVERY_ENCODED, 'Scan discovery J')
+
+
+async def _scan(file_type, decoded_limit, encoded_limit, title):
     import uasyncio as asyncio
     from glob import SCAN, dis
     from ux import ux_wait_keydown
     from charcodes import KEY_CANCEL
     if not SCAN:
         raise ValueError('Q scanner unavailable')
-    collector = Collector(progress=dis.draw_bbqr_progress)
+    collector = Collector(progress=dis.draw_bbqr_progress, file_type=file_type,
+                          decoded_limit=decoded_limit, encoded_limit=encoded_limit)
     task = None
     try:
-        dis.fullscreen('Scan PQSB PSBT', .0)
+        dis.fullscreen(title, .0)
         task = asyncio.create_task(SCAN.scan_once(collector))
         while not task.done():
             if await ux_wait_keydown(KEY_CANCEL, 100) == KEY_CANCEL:
@@ -200,7 +223,7 @@ async def scan_request():
         if received is None:
             return None
         if received is not collector:
-            raise ValueError('PQSB requests require BBQr type P framing')
+            raise ValueError('PQSB requests require BBQr type %s framing' % file_type)
         return collector.finish()
     finally:
         if task is not None and not task.done():
@@ -228,7 +251,7 @@ def _frame(raw, file_type, packet, count, index):
     return 'B$2' + file_type + _base36(count) + _base36(index) + ngu.codecs.b32_encode(raw[index*packet:(index+1)*packet])
 
 
-async def display(raw, file_type, label):
+async def display(raw, file_type, label, check=None):
     import glob
     from glob import PSRAM, dis
     from ux import ux_wait_keydown
@@ -273,6 +296,8 @@ async def display(raw, file_type, label):
                 info = '%s %d/%d %dms V%d\nENT %s 1spd 2size ESC' % (
                     label[:8], index+1, count, intervals[speed], version, 'play' if paused else 'pause')
                 pixels = PSRAM.read_at(stride*index, raw_size)
+                if check is not None:
+                    check()
                 dis.draw_qr_display((scan_width, width, pixels), info, True, None, None, False,
                                     partial_bar=(index, count), force_msg=True)
                 del pixels

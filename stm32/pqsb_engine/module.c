@@ -8,6 +8,7 @@
 #include "sec_shared.h"
 #include "engine.h"
 #include "arithmetic.h"
+#include "sha1.h"
 #include <string.h>
 typedef struct  {
     mp_obj_base_t base;
@@ -328,6 +329,31 @@ static mp_obj_t cosign(mp_obj_t key_obj,mp_obj_t hash_obj) {
     return mp_obj_new_bytes(der,len);
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(cosign_obj,cosign);
+/* Existing protocol SHA-1 commitment only, bounded to two SHA-1 blocks.
+ * Borrow the caller's opening without a second secret copy. All wrapper-owned
+ * hash context is erased before allocating a public digest object. Cifra's
+ * private compression temporaries are outside this wrapper's wiping guarantee.
+ */
+static mp_obj_t sha1_opening(mp_obj_t input) {
+    mp_buffer_info_t source=buffer(input,0);
+    if(source.len>73)fail();
+    cf_sha1_context ctx;
+    uint8_t digest[CF_SHA1_HASHSZ];
+    cf_sha1_init(&ctx);
+    cf_sha1_update(&ctx,source.buf,source.len);
+    cf_sha1_digest_final(&ctx,digest);
+    pe_wipe(&ctx,sizeof(ctx));
+    nlr_buf_t guard;
+    if(nlr_push(&guard)==0) {
+        mp_obj_t result=mp_obj_new_bytes(digest,sizeof(digest));
+        nlr_pop();
+        pe_wipe(digest,sizeof(digest));
+        return result;
+    }
+    pe_wipe(digest,sizeof(digest));
+    nlr_raise(guard.ret_val);
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(sha1_opening_obj,sha1_opening);
 static mp_obj_t info(void) {
     mp_obj_t d=mp_obj_new_dict(0);
     put(d,MP_QSTR_arena_bytes,mp_obj_new_int_from_uint(pe_bytes()));
@@ -350,6 +376,8 @@ static const mp_rom_map_elem_t globals_table[]= {
         MP_ROM_QSTR(MP_QSTR_gate_items),MP_ROM_PTR(&gate_items_obj)
     },  {
         MP_ROM_QSTR(MP_QSTR_cosign),MP_ROM_PTR(&cosign_obj)
+    },  {
+        MP_ROM_QSTR(MP_QSTR_sha1_opening),MP_ROM_PTR(&sha1_opening_obj)
     },  {
         MP_ROM_QSTR(MP_QSTR_info),MP_ROM_PTR(&info_obj)
     }

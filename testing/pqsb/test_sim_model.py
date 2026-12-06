@@ -6,7 +6,7 @@ import sys
 import tempfile
 import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 MODEL = Path(__file__).resolve().parents[2] / 'unix/variant/sim_pqsb.py'
 
@@ -74,6 +74,28 @@ class SimulatorModelTests(unittest.TestCase):
         Path('pqsb-model-slot0.bin').write_bytes(b'torn')
         with self.assertRaises(ValueError):
             self.load()
+
+
+class SimulatorStartupTests(unittest.TestCase):
+    def test_initial_socket_refusal_retries_but_other_errors_do_not(self):
+        spec=importlib.util.spec_from_file_location('q_helper',Path(__file__).with_name('q_simulator.py'))
+        helper=importlib.util.module_from_spec(spec);spec.loader.exec_module(helper)
+        for message,expected in (('Cannot connect to simulator. Is it running?',2),('USB session failure',1)):
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as directory:
+                device=Mock();client=Mock(side_effect=[RuntimeError(message),device])
+                process=Mock(pid=424242);process.poll.return_value=None
+                q=helper.QSimulator('python',Path(directory)/'sim.log');q.wait=Mock()
+                with patch.dict(sys.modules,{'ckcc.client':types.SimpleNamespace(ColdcardDevice=client)}), \
+                        patch.object(helper.subprocess,'Popen',return_value=process), \
+                        patch.object(Path,'exists',return_value=True), \
+                        patch.object(Path,'unlink'), patch.object(helper.time,'sleep'), \
+                        patch.object(helper.os,'killpg'):
+                    if expected==2:
+                        with q: self.assertIs(q.device,device)
+                        device.close.assert_called_once()
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,'USB session failure'):q.__enter__()
+                    self.assertEqual(client.call_count,expected)
 
 
 if __name__ == '__main__':

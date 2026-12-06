@@ -5,10 +5,12 @@ To Sign and Scan Any QR keep their existing behavior. Use the PQSB entry for
 PQSB requests; an ordinary PSBT signing screen is not a PQSB authorization.
 The authoritative formats remain in the companion's `docs/coldcard-protocol/`.
 
-This increment implements derivation **v1**, whose account coordinates require a
-public-metadata backup. It does not yet meet the later seed/passphrase-only
-replacement-device discovery requirement. That new version and discovery flow
-are separate mandatory gates in [the plan](plan.md); v1 remains compatible.
+F5 originally introduced derivation **v1**, whose account coordinates require a
+public-metadata backup. The current integration adds **v2** for new accounts and
+seed/passphrase-only discovery, while preserving v1. See [recovery-v2.md](recovery-v2.md)
+for provisioning, finite enumeration, compatibility and the separate one-time
+spending-authority requirement. Final replacement-device acceptance and review
+remain tracked in [the plan](plan.md).
 
 ## Accounts and finite public pools
 
@@ -18,11 +20,15 @@ BIP39 seed words; an imported xprv is insufficient. An accepted BIP39 passphrase
 selects a distinct PQSB identity. The wallet identifier shown on Q is the full
 seed-bound identifier, not an xpub or an unlimited public derivation capability.
 
-Choose **Enroll account**, construction and profile. The profile labels describe
+For a newly generated Q wallet, complete optional fresh-PIN v2 provenance setup
+immediately after word approval. Imported/restored wallets can discover funds but
+cannot recreate that fresh signing authority. Choose **Enroll account**,
+construction and profile. The profile labels describe
 the upstream classical forgery-work parameters, not guaranteed quantum security.
 Review the network and one-time-use implications, then enter the primary PIN.
-Enrollment commits a fresh public account namespace through the existing
-authenticated journal transition. Missing or stale authority history never
+Enrollment commits the next sequential v2 account through the authenticated
+journal transition; device UID and PIN epochs do not determine keys or scripts.
+Missing or stale authority history never
 grants permission to sign old coordinates.
 
 Open **Accounts**, select the account, and allocate a receive or change vault.
@@ -36,7 +42,9 @@ role/index and destination. SegWit shows its address; bare Legacy has no address
 and shows its script SHA256 explicitly as a fingerprint. Compare the companion's
 reconstructed script/address and identity before funding. Choose BBQr type **J**
 or a `.json` file on microSD. Re-exporting an existing public record does not
-allocate a new vault or reset its state.
+allocate a new vault or reset its state. A v2 allocated-purpose export requires an
+unused trusted record; spent or reserved records cannot be offered as fresh funds
+destinations. Use the dedicated discovery flow for public recovery ranges.
 
 ## Payment review and signing
 

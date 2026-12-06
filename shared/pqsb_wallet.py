@@ -50,19 +50,34 @@ def _account(state, wid, root):
     raise ValueError('wallet is not enrolled in current authority history')
 
 
+def _root(state, wid):
+    account = None
+    for candidate in state['accounts']:
+        if journal.wallet_id(candidate) == wid:
+            account = candidate
+            break
+    if account is None: raise ValueError('wallet is not enrolled in current authority history')
+    if account['context'][:2] == b'\x00\x01': return root_for_active()
+    from pqsb_v2_policy import signing_root
+    return signing_root(state, account['context'] + bytes(9))
+
+
 def accounts():
     """List only accounts owned by the active BIP39 context; no balance claim."""
     state = coordinator().current().state
-    root = root_for_active()
+    root = None
     try:
         result = []
         for account in state['accounts']:
+            blank_object(root)
+            root = _root(state, journal.wallet_id(account))
             if not _owned(account, root):
                 continue
             network, construction, profile, namespace, _, _ = derive._coordinates(account['context'] + bytes(9))
             result.append(dict(wallet_id=hexlify(journal.wallet_id(account)).decode(),
                                network=network, construction=construction, profile=profile,
                                account=hexlify(namespace).decode(), wallet_tag=hexlify(account['tag']).decode(),
+                               derivation_version=int.from_bytes(account['context'][:2], 'big'),
                                allocated_receive=account['next_receive'], allocated_change=account['next_change']))
         return result
     finally:
@@ -82,7 +97,7 @@ def prepare_allocate(wallet_id, role, count=1):
     if manager.pending is not None or manager.busy:
         raise ValueError('another authority transition is pending')
     state = manager.current().state
-    root = root_for_active()
+    root = _root(state, wid)
     try:
         _account(state, wid, root)
         candidate, indices = journal.allocate(state, wid, role_code, count)
@@ -104,7 +119,7 @@ def export_batch(wallet_id, role, indices):
     # A stable canonical ordering makes re-export independent of UI selection order.
     ordered = sorted(indices)
     state = coordinator().current().state
-    root = root_for_active()
+    root = _root(state, wid)
     try:
         account = _account(state, wid, root)
         allocated = {v['index'] for v in state['vaults'] if v['wallet_id'] == wid and v['role'] == role_code}
@@ -112,9 +127,13 @@ def export_batch(wallet_id, role, indices):
             raise ValueError('vault index has not been committed by fresh PIN authentication')
         result = None
         for index in ordered:
+            purpose = None
+            if account['context'][:2] == b'\x00\x02':
+                from pqsb_v2_policy import allocated_public_purpose
+                purpose = allocated_public_purpose(state, wid, role_code, index)
             material = derive.derive(root, account['context'] + bytes((role_code,)) + index.to_bytes(8, 'big'))
             try:
-                batch = material.public_batch()
+                batch = material.public_batch(purpose=purpose) if purpose else material.public_batch()
                 if _wid(batch['wallet_id']) != wid:
                     raise ValueError('derived public identity differs from enrolled wallet')
                 if result is None:
