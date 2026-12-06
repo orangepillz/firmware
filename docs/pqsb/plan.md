@@ -1,10 +1,8 @@
 # PQSB for COLDCARD Q: execution record
 
-Status: firmware F1–F4 and companion C0–C2 are merged. F5 adds the Q menus,
-review/PIN lifecycle and bounded BBQr scanner/display; both full constrained-heap
-GUI workflows and independent code review pass. Final hosted checks and merge
-remain pending. F6 live-chain acceptance and F7 final
-artifacts remain outstanding. Original acceptance requirements are preserved
+Status: firmware F1–F5 and companion C0–C2 are merged. Enumerable v2 recovery
+is being integrated and validated; companion R-C is merged.
+F6 acceptance and F7 final artifacts remain outstanding. Original requirements are preserved
 in [requirements.md](requirements.md). The [deterministic wallet / watch-only /
 PSBT / BBQr amendment](amendment-deterministic-watch-only.md) supersedes conflicting
 original options: BIP39 deterministic recovery, genuine PSBT and two-way BBQr are
@@ -58,8 +56,8 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 | 2 | Security architecture and bounded native search feasibility | Reviewed secret boundary; executable prototype; measured memory, size, cancellation and throughput, clearly distinguishing host and Q | [PR 2](https://github.com/orangepillz/firmware/pull/2) merged `5063e334`; CLEAN review of `9f37b205`; native/reference tests and Q/simulator builds passed |
 | 3 | Deterministic BIP39 derivation, finite public export and durable signing state | Cross-implementation vectors; context separation; exact result commit; fail-closed recovery | [PR 3](https://github.com/orangepillz/firmware/pull/3) merged `25551681`; CLEAN review of `8d8da1d6`; 43 host tests, native vectors/model, Q build, three-chain simulator and hosted checks passed; see [authority.md](authority.md) |
 | 4 | Crypto engine, PQSB PSBT parsing and independent authorization | Both constructions; real PSBT field preservation/finalization; reject fake change and invalid search edits; Q target fit | [PR 4](https://github.com/orangepillz/firmware/pull/4) merged `f48fdd15`; CLEAN review of `4feb059b`; both native signing lifecycles at 512 KiB, all 26 crypto vectors, Q build and hosted checks passed |
-| 5 | Q flow and required BBQr send/receive | Actual type P PSBT scans and signed P/T export, bounded multipart handling; microSD fallback; progress/resume | [PR 5](https://github.com/orangepillz/firmware/pull/5); CLEAN code review at `7e8a9da2`; full SegWit/Legacy frozen 512 KiB GUI, offline mainnet SegWit, focused suites, consensus and Q build pass; see [Q workflow](q-workflow.md). Final hosted checks/merge pending |
-| 6 | Joint regtest, adversarial and wallet regressions | Deterministic recovery -> public import -> funding discovery -> PSBT -> actual BBQr -> Q signing -> reconciliation -> Core acceptance/mining; irreversible state | Pending PR 5 and companion C2 |
+| 5 | Q flow and required BBQr send/receive | Actual P PSBT scans and signed P/T export; bounded multipart handling, microSD and progress/resume | [PR 5](https://github.com/orangepillz/firmware/pull/5) rebase-merged `b91f5005`; CLEAN review `8ef5e3ac`; both full frozen 512 KiB GUI workflows, offline mainnet SegWit, 86 focused tests, 10 crypto tests, Q build and hosted jobs passed |
+| 6 | Joint regtest, adversarial and wallet regressions | Deterministic recovery -> public import -> funding discovery -> PSBT -> actual BBQr -> Q signing -> reconciliation -> Core acceptance/mining; irreversible state | In progress after F5/C2; v2 recovery R-Q remains prerequisite |
 | 7 | Mainnet offline verification and Q artifact | Complete network handling, development-signed Q artifact with provenance/hash, usage and recovery docs | Pending PR 6 |
 
 ### Companion sequence and authoritative protocol
@@ -69,8 +67,8 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 | C0 | PQSB: authoritative versioned protocol and interoperability vectors | Exact seed-rooted sampling/shuffle/rejection; public finite-batch format; PSBTv0 PQSB proprietary keys at global/input/output scope; request/search binding; BBQr limits | [PQSB PR 1](https://github.com/orangepillz/PQSB/pull/1) merged `e68db54b`; CLEAN after fixing seed/passphrase wallet identity collision |
 | C1 | PQSB: public wallet import, persistence, allocation, chain tracking | Multiple named watch-only wallets, finite receive/change pools, backup/merge/rescan, local Core RPC kept server-side, pending/confirmed/conflicted/reorg semantics; no secret flow invocation | [PQSB PR 2](https://github.com/orangepillz/PQSB/pull/2) merged `70e8f111`; CLEAN after rendered-wallet switch and exact backup-byte fixes; 55 tests, Core regtest tracking and Chrome passed |
 | C2 | PQSB: PSBT builder, BBQr animation/camera and result reconciliation | Genuine PSBT bytes as type P, returned P/T, supported-input and change checks, Legacy funding PSBT, bounded codec and real rendered-frame tests | [PQSB PR 3](https://github.com/orangepillz/PQSB/pull/3) merged `02963c1c`; CLEAN at `5d356f65` after fixing known-funded Legacy target reuse; 97 tests, 13 consensus tests, Chrome QR/camera and Core tracking pass |
-| R-C | PQSB: versioned enumerable derivation specification, discovery coverage and companion workflow | Preserve v1; cross-implementation vectors; public batch range scan/expansion; no secret import; explicit discovery-only authority state | Required by seed-only amendment; before final F6/F7 gates |
-| R-Q | Firmware: new derivation version and replacement-Q discovery | Different UID/fresh journal reproduces identities/scripts from seed/passphrase only; bounded enumeration; no old-vault signing authority from rescan | Depends on R-C specification; independent review required |
+| R-C | PQSB: enumerable derivation, discovery coverage and companion workflow | Preserve v1; vectors; public scan/expansion; no secret import; discovery-only authority | [PQSB PR 4](https://github.com/orangepillz/PQSB/pull/4) rebase-merged `231da9b2`; CLEAN at `6a5c48c7`; transport/freshness/display findings fixed; 134 tests, Core bulk benchmark, Chrome and hosted checks passed |
+| R-Q | Firmware: v2 derivation and replacement-Q discovery | Different UID/fresh journal reproduces identities/scripts from seed/passphrase only; no signing authority from rescan | Current integration; [recovery policy](recovery-v2.md); native 52-vector, context/authority/PSBT/UI tests and Q build pass. Full replacement recovery and independent PR review remain gates |
 
 The authoritative specification lives in the PQSB fork under
 `pqai-btc-everything/implementation-app/docs/coldcard-protocol/`; firmware will
@@ -132,7 +130,7 @@ PSBT checks. Genuine PSBTv0 is required: standard UTXO/transaction/finalization 
 plus versioned namespaced proprietary metadata at every necessary scope. Do not
 encode JSON as PSBT or put witnesses into ECDSA partial-signature fields.
 
-## Intended support (not yet implemented)
+## Implemented protocol support; final acceptance pending
 
 | Construction | Networks | Reference parameter levels | Operational requirement |
 | --- | --- | --- | --- |
@@ -165,11 +163,14 @@ the production signing gates merely by compiling.
 - Native feasibility: 8 tests / 17,232 predicate comparisons passed; optional
   simulator bridge smoke passed; opt-in Q build and RNG checks passed. Default
   Q build excludes the probe. Full search and physical Q performance are unmeasured.
-- Deterministic recovery cannot establish missing disclosure history. Authority
-  enrollment/transfer and journal-loss behavior require reviewed policy before
-  production signing; no fresh-seed-only restriction is treated as accepted.
-- Q search speed, durable non-rollback state, implementation provenance, complete
-  simulator workflows and final firmware artifact are unresolved acceptance gates.
+- Deterministic recovery cannot establish missing disclosure history. V2 original
+  authority requires fresh device-generated seed provenance and authenticated local
+  history; restored seeds remain discovery-only. The seed-only discovery amendment
+  requires this distinction rather than permission to sign from an empty journal.
+- Physical Q search speed and flash/SE durability remain unmeasured. Native engine,
+  journal fault models and frozen Q workflows have passed their recorded gates;
+  replacement-device acceptance, live v2 Legacy integration, independent R-Q
+  review and the final firmware artifact remain outstanding.
 
 This record must be updated with each actual PR, reviewed head, validation result,
 merge SHA, artifact and blocker. Unfinished gates must not be reported as complete.

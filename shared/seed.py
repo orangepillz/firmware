@@ -1004,13 +1004,76 @@ async def generate_seed_with_user_entropy(purpose):
 
 
 async def make_new_wallet(nwords):
+    # The sole provisioning call site. This generator always mixes fresh device
+    # entropy; dice-only/import/restore paths must never call this hook.
     seed = await generate_seed_with_user_entropy(PURPOSE_MASTER)
     if seed is None:
         return
-
-    words = await approve_word_list(seed, nwords)
-    if words:
+    expected = approved = installed = None
+    try:
+        if version.has_qwerty:
+            if nwords not in (12,24): raise ValueError('fresh PQSB word count')
+            expected = SecretStash.encode(seed_phrase=memoryview(seed)[:16 if nwords == 12 else 32])
+        words = await approve_word_list(seed,nwords)
+        if not words: return
+        # commit_new_words currently contains no suspension: installation,
+        # primary re-login and the following comparison are one execution turn.
         await commit_new_words(words)
+        if version.has_qwerty:
+            from pqsb_authority import coordinator
+            manager = coordinator()
+            try:
+                approved = seed_words_to_encoded_secret(words)
+                installed = pa.fetch(bypass_tmp=True)
+                if approved != expected or installed != expected:
+                    raise ValueError('fresh word approval/installation mismatch')
+                import pqsb_context
+                setup_generation = pqsb_context.generation()
+                setup_probe = manager.probe()
+                if (not manager.normal or manager.busy or manager.pending is not None
+                        or setup_probe[2] or setup_probe[0] != setup_probe[1]):
+                    raise ValueError('fresh setup authentication unavailable')
+                # Explain the irreversible optional choice only AFTER capturing
+                # the exact no-suspension commit result, before preparing intent.
+                if await ux_show_story('Your Bitcoin wallet is ready.\n\n'
+                        'To create one-time PQSB v2 vaults on this device, seal its '
+                        'fresh-seed record now with a fresh PIN login.\n\n'
+                        'ENTER: seal now.\nCANCEL: skip. PQSB v2 will be discovery-only '
+                        'for this seed installation; restoring these words does not '
+                        'recreate this setup.\n\nThis does not sign a payment.',
+                        title='Optional PQSB v2') != 'y':
+                    return
+                # No source/word/context change during the explanation may
+                # inherit the opportunity created by the original HW entropy.
+                if (coordinator() is not manager or not manager.normal or manager.busy
+                        or manager.pending is not None
+                        or pqsb_context.generation() != setup_generation
+                        or manager.probe() != setup_probe):
+                    raise ValueError('fresh setup context or authentication changed')
+                blank_object(approved); blank_object(installed)
+                approved = seed_words_to_encoded_secret(words)
+                installed = pa.fetch(bypass_tmp=True)
+                if approved != expected or installed != expected:
+                    raise ValueError('fresh source changed during optional setup')
+                manager._prepare_generated_seed(expected)
+                # Strict ordinary dialog: success requires committed current().
+                from pqsb_ux import fresh_pin
+                if not await fresh_pin():
+                    await ux_show_story('PQSB discovery only. Fresh provenance was not committed; '
+                                        'this opportunity cannot be recreated by importing these words.',title='PQSB')
+            except Exception as exc:
+                from exceptions import AbortInteraction
+                if isinstance(exc,AbortInteraction): raise
+                # The ordinary wallet remains installed and usable. No generic
+                # enrollment/recovery path may recreate this lost capability.
+                manager.cancel()
+                await ux_show_story('Ordinary wallet installed. PQSB discovery only: fresh '
+                                    'provenance could not be committed.',title='PQSB')
+            finally:
+                manager.cancel()
+    finally:
+        blank_object(expected); blank_object(approved); blank_object(installed)
+        blank_object(seed)
 
 
 async def ephemeral_seed_import(nwords):
@@ -1160,6 +1223,8 @@ async def calc_bip39_passphrase(pw, bypass_tmp=False, pqsb_capture=None):
                          _pqsb_capture=pqsb_capture.capture if pqsb_capture else None) as sv:
         # can't do it without original seed words (late, but caller has checked)
         assert sv.mode == 'words', sv.mode
+        if pqsb_capture is not None:
+            pqsb_capture.bind_source(sv.secret)
         nv = SecretStash.encode(xprv=sv.node)
         xfp = swab32(sv.node.my_fp())
 

@@ -11,6 +11,7 @@ import zlib
 
 MODEL = r'''
 import sys, gc, io
+sys.path.insert(0, ORIGINAL_SHARED)
 sys.path.insert(0, SHARED)
 import pqsb_transport as t
 import uasyncio as asyncio
@@ -88,6 +89,30 @@ c.close()
 failed(lambda: decode(['B$2P0100'+'A'*4289]))
 # Full QR-version payloads use real native encoders below.
 print('PASS strict framing, duplicate/session/order and bounded decompression')
+
+def jcollector(): return t.Collector(store,file_type='J',decoded_limit=2048,encoded_limit=8192)
+def jdecode(frames):
+    c=jcollector()
+    for frame in frames:c.collect(frame)
+    return c.finish()
+for frames_j,length,valid in JCASES:
+    if valid:assert jdecode(frames_j)==b'A'*length
+    else:failed(lambda:jdecode(frames_j))
+jframes=[frame[:3]+'J'+frame[4:] for frame in frames]
+assert jdecode([jframes[2],jframes[0],jframes[0],jframes[1]])==b'A'*1001
+failed(lambda:jdecode([jframes[0],jframes[0][:-1]+'B']))
+failed(lambda:jdecode([jframes[0],jframes[1].replace('03','04',1)]))
+failed(lambda:jdecode(frames))
+failed(lambda:decode(jframes))
+for bad in ('B$2J0100IF','B$2J0000IE','B$2J0101IE','B$2J0100ie','bare JSON'):
+    failed(lambda:jdecode([bad]))
+failed(lambda:t.Collector(store,file_type='T'))
+failed(lambda:t.Collector(store,file_type='J',decoded_limit=2049,encoded_limit=8192))
+failed(lambda:t.Collector(store,file_type='J',decoded_limit=2048,encoded_limit=8193))
+c=jcollector();payload=t.ngu.codecs.b32_encode(bytes(2680))
+c.collect('B$ZJ0300'+payload)
+failed(lambda:c.collect('B$ZJ0301'+payload));assert c.closed
+print('PASS strict J2048/P32768 separation, bounded J inflation and encoded cap')
 
 # Import actual ordinary scanner and BBQr state, stub only surrounding boot UI.
 module('utils', B2A=lambda x: x, problem_file_line=lambda x: str(x))
@@ -178,6 +203,15 @@ async def key(allowed=None, timeout_ms=None):
     return None
 module('ux', ux_wait_keydown=key)
 async def ui_tests():
+    checks=[]
+    def grant_check():
+        checks.append(True)
+        if len(checks)>1:raise ValueError('expired discovery grant')
+    before=len(dis.draws)
+    try:await t.display(b'A'*1001,'J','guarded',check=grant_check)
+    except ValueError:pass
+    else:raise AssertionError('expired grant displayed')
+    assert len(dis.draws)==before+1 and len(checks)==2
     for kind in ('J','P','T'):
         keys.append('\x1b')
         await t.display(b'A', kind, 'test')
@@ -194,6 +228,22 @@ async def ui_tests():
     try: await t.scan_request()
     except ValueError: pass
     else: raise AssertionError('bare QR accepted')
+    glob.SCAN=Scanner(jframes)
+    assert await t.scan_discovery_request()==b'A'*1001
+    for wrong in (frames,['bare JSON']):
+        glob.SCAN=Scanner(wrong)
+        try:await t.scan_discovery_request()
+        except ValueError:pass
+        else:raise AssertionError('discovery accepted wrong/unframed input')
+        cleaned(glob.SCAN)
+    glob.SCAN=Scanner(jframes)
+    try:await t.scan_request()
+    except ValueError:pass
+    else:raise AssertionError('signing accepted discovery JSON')
+    cleaned(glob.SCAN)
+    glob.SCAN=Scanner([]);keys.append('\x1b')
+    assert await t.scan_discovery_request() is None
+    if glob.SCAN.calls:cleaned(glob.SCAN)
     glob.SCAN=Scanner([]); keys.append('\x1b')
     assert await t.scan_request() is None
     # Cancellation can arrive before the scanner task starts, or while scanning.
@@ -208,9 +258,11 @@ print('memory', gc.mem_alloc(), gc.mem_free())
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--simulator', type=Path)
+    parser.add_argument('--firmware', type=Path)
     args = parser.parse_args()
     firmware = Path(__file__).resolve().parents[2]
-    simulator = (args.simulator or firmware/'unix/coldcard-mpy').resolve()
+    original=(args.firmware or firmware).resolve()
+    simulator = (args.simulator or original/'unix/coldcard-mpy').resolve()
     def frames(raw, encoding):
         if encoding == 'Z':
             comp = zlib.compressobj(wbits=-10)
@@ -229,9 +281,16 @@ def main():
     wire = compressed.compress(b'A'*20)+compressed.flush()
     for bad in (wire+b'junk', wire[:-1], wire+wire):
         cases.append((['B$ZP0100'+base64.b32encode(bad).decode().rstrip('=')],0,False))
+    jcases=[]
+    for encoding in ('H','2','Z'):
+        for length in (1,1001,2048,2049):
+            jcases.append(([f[:3]+'J'+f[4:] for f in frames(b'A'*length,encoding)],length,length<=2048))
+    jcases.append(([f[:3]+'J'+f[4:] for f in frames(b'A'*1048576,'Z')],1048576,False))
+    for bad in (wire+b'junk',wire[:-1],wire+wire):
+        jcases.append((['B$ZJ0100'+base64.b32encode(bad).decode().rstrip('=')],0,False))
     with tempfile.TemporaryDirectory(prefix='pqsb-transport-') as tmp:
         script=Path(tmp)/'transport.py'
-        script.write_text('SHARED=%r\nFLASH=%r\nCASES=%r\n' % (str(firmware/'shared'),str(Path(tmp)/'psram'),cases)+MODEL)
+        script.write_text('SHARED=%r\nORIGINAL_SHARED=%r\nFLASH=%r\nCASES=%r\nJCASES=%r\n' % (str(firmware/'shared'),str(original/'shared'),str(Path(tmp)/'psram'),cases,jcases)+MODEL)
         subprocess.run([str(simulator),'-X','heapsize=512K',str(script)],check=True,cwd=firmware)
 
 if __name__ == '__main__': main()

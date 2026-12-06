@@ -9,9 +9,11 @@ the best-effort cleanup limitations documented in pqsb_derive.
 import ngu
 import bip39
 from stash import blank_object
-from pqsb_derive import root_from_binary_seed
+from pqsb_derive import root_from_binary_seed, _version
 
 _active_root = None
+_active_root_v2 = None
+_active_source = None
 _active_binding = None
 _generation = 0
 
@@ -21,7 +23,7 @@ def generation():
 
 
 def clear():
-    global _active_root, _active_binding, _generation
+    global _active_root, _active_root_v2, _active_source, _active_binding, _generation
     _generation += 1
     # An active-wallet switch must scrub any native search immediately, not only
     # wait for its next UI step. Avoid importing the signer during early boot.
@@ -30,6 +32,9 @@ def clear():
     if signer is not None:
         signer.cancel_active()
     blank_object(_active_root)
+    blank_object(_active_root_v2)
+    blank_object(_active_source)
+    _active_root_v2 = _active_source = None
     _active_root = None
     _active_binding = None
 
@@ -59,53 +64,139 @@ def _binary_seed(encoded):
         blank_object(words)
 
 
-def root_for_active():
+def root_for_active(version=1):
     """Return a new mutable root; ownership/cleanup belongs to the caller."""
+    _version(version)
     from pincodes import pa
     encoded = pa.fetch()
     binary = None
     try:
         if _active_root is not None:
             if _binding(encoded) == _active_binding:
-                return bytearray(_active_root)
+                return bytearray(_active_root if version == 1 else _active_root_v2)
             clear()  # fail closed against a missed switch notification
         binary = _binary_seed(encoded)
-        return root_from_binary_seed(binary)
+        return root_from_binary_seed(binary, version)
     finally:
         blank_object(binary)
         blank_object(encoded)
 
 
+def _source_binding(encoded):
+    # Exact BIP39 source, not resulting XPRV. Domain separate from active binding.
+    if not isinstance(encoded, (bytes, bytearray)) or len(encoded) != 72 or encoded[0] not in (0x80, 0x81, 0x82):
+        raise ValueError('BIP39 source encoding required')
+    payload = bytearray(b'COLDCARD-PQSB/BIP39-SOURCE\x00')
+    digest = None
+    try:
+        payload.extend(encoded)
+        digest = ngu.hash.sha256s(payload)
+        return bytearray(digest)
+    finally:
+        blank_object(payload)
+        blank_object(digest)
+
+
+def active_source_binding():
+    """Return the owned mutable original BIP39 source hash, never authority."""
+    from pincodes import pa
+    encoded = pa.fetch()
+    try:
+        if _active_root is not None:
+            if _binding(encoded) != _active_binding:
+                clear()
+                raise ValueError('active wallet context changed')
+            if _active_source is None:
+                raise ValueError('unknown BIP39 source')
+            return bytearray(_active_source)
+        return _source_binding(encoded)
+    finally:
+        blank_object(encoded)
+
+
+def primary_source_binding():
+    """Return owned mutable source hash; caller wipes it. No authority implied.
+
+    As with journal_key, the authority caller must separately establish normal
+    primary authentication. bypass_tmp does not bypass trick/duress selection.
+    """
+    from pincodes import pa
+    encoded = pa.fetch(bypass_tmp=True)
+    try:
+        return _source_binding(encoded)
+    finally:
+        blank_object(encoded)
+
+
+def source_matches_primary():
+    """Internal provenance input only; this boolean never confers authority."""
+    from pincodes import pa
+    active = primary = source = expected = None
+    try:
+        active = pa.fetch()
+        expected = primary_source_binding()
+        if _active_root is not None:
+            if _binding(active) != _active_binding:
+                clear()
+                return False
+            if _active_source is None:
+                return False
+            source = bytearray(_active_source)
+        else:
+            source = _source_binding(active)
+        difference = 0
+        for i in range(32):
+            difference |= source[i] ^ expected[i]
+        return difference == 0
+    except ValueError:
+        return False
+    finally:
+        for value in (active, primary, source, expected):
+            blank_object(value)
+
+
 class PassphraseCapture:
-    """One pending application. close() never clears an existing active wallet."""
+    """Pending BIP39 context, with both roots and the exact original word source."""
     def __init__(self):
-        self.root = None
-        self.binding = None
+        self.root = self.root_v2 = self.source = self.binding = None
 
     def capture(self, binary_seed):
-        # Called only by the explicit passphrase calculation, before ms is wiped.
         self.close()
-        self.root = root_from_binary_seed(binary_seed)
+        try:
+            self.root = root_from_binary_seed(binary_seed, 1)
+            self.root_v2 = root_from_binary_seed(binary_seed, 2)
+        except BaseException:
+            self.close()
+            raise
+
+    def bind_source(self, encoded):
+        if self.root is None or self.root_v2 is None:
+            raise ValueError('missing binary-seed capture')
+        blank_object(self.source)
+        self.source = None
+        self.source = _source_binding(encoded)
 
     def bind(self, encoded):
-        if self.root is None or encoded[0] != 1:
-            raise ValueError('missing BIP39 passphrase context')
+        if self.root is None or self.root_v2 is None or self.source is None or encoded[0] != 1:
+            raise ValueError('missing BIP39 passphrase source context')
         self.binding = _binding(encoded)
 
     def activate(self):
-        global _active_root, _active_binding
+        global _active_root, _active_root_v2, _active_source, _active_binding
         from pincodes import pa
-        if self.root is None or self.binding is None or not pa.tmp_value:
+        if self.root is None or self.root_v2 is None or self.source is None or self.binding is None or not pa.tmp_value:
             raise ValueError('passphrase context was not applied')
         if _binding(pa.tmp_value) != self.binding:
             raise ValueError('active wallet does not match passphrase context')
         clear()
-        _active_root, _active_binding = self.root, self.binding
-        self.root, self.binding = None, None
+        _active_root, _active_root_v2, _active_source, _active_binding = self.root, self.root_v2, self.source, self.binding
+        self.root = self.root_v2 = self.source = self.binding = None
 
     def close(self):
         blank_object(self.root)
-        self.root, self.binding = None, None
+        blank_object(self.root_v2)
+        blank_object(self.source)
+        self.root = self.root_v2 = self.source = self.binding = None
 
 
 def journal_key(uid12):

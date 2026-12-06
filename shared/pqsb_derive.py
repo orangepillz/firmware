@@ -1,4 +1,4 @@
-# Independently authored COLDCARD PQSB derivation v1.
+# Independently authored COLDCARD PQSB derivation v1/v2.
 """Sensitive derivation only; no signing authority or seed-export interface.
 
 Callers own/wipe the binary seed and root. Material.close() wipes owned buffers.
@@ -10,6 +10,10 @@ import ngu
 import gc
 from stash import blank_object
 from ubinascii import hexlify
+try:
+    from _pqsb_engine import sha1_opening as _native_sha1_opening
+except ImportError:
+    _native_sha1_opening = None
 
 ORDER = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141
 SHORT_R = 0x3b78ce563f89a0ed9414f5aa28ad0d96d6795f9c63
@@ -44,24 +48,39 @@ def _buffer(value, size):
         raise ValueError('invalid buffer size')
 
 
-def encode_coordinates(network, construction, profile, account, role, index):
+def _version(version):
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError('unsupported derivation version')
+    return version
+
+
+def enumerable_account(index):
+    return bytes(28) + _uint(index, 4)
+
+
+def encode_coordinates(network, construction, profile, account, role, index, version=1):
     _buffer(account, 32)
+    _version(version)
+    if version == 2 and account[:28] != bytes(28):
+        raise ValueError('noncanonical v2 account index')
     if network not in NETWORKS or construction not in CONSTRUCTIONS or role not in ROLES:
         raise ValueError('unsupported coordinate')
     profiles = SEGWIT if construction == 'segwit-pins' else LEGACY
     if type(profile) is not int or profile not in profiles:
         raise ValueError('unsupported profile')
-    return (b'\x00\x01' + bytes((NETWORKS.index(network), CONSTRUCTIONS.index(construction)))
+    return (_uint(version, 2) + bytes((NETWORKS.index(network), CONSTRUCTIONS.index(construction)))
             + _uint(profile, 2) + bytes(account) + bytes((ROLES.index(role),)) + _uint(index, 8))
 
 
 def _coordinates(raw):
     _buffer(raw, 47)
-    if raw[:2] != b'\x00\x01' or raw[2] > 1 or raw[3] > 1 or raw[38] > 1:
+    version = int.from_bytes(raw[:2], 'big')
+    _version(version)
+    if raw[2] > 1 or raw[3] > 1 or raw[38] > 1:
         raise ValueError('unsupported coordinates')
     values = (NETWORKS[raw[2]], CONSTRUCTIONS[raw[3]], int.from_bytes(raw[4:6], 'big'),
               bytes(raw[6:38]), ROLES[raw[38]], int.from_bytes(raw[39:], 'big'))
-    encode_coordinates(*values)
+    encode_coordinates(*values, version=version)
     return values
 
 
@@ -76,9 +95,9 @@ def _hmac(key, message):
     return _mutable(ngu.hmac.hmac_sha512(key, message))
 
 
-def root_from_binary_seed(seed64):
+def root_from_binary_seed(seed64, version=1):
     _buffer(seed64, 64)
-    return _hmac(seed64, b'COLDCARD-PQSB/ROOT\x00\x00\x01')
+    return _hmac(seed64, b'COLDCARD-PQSB/ROOT\x00' + _uint(_version(version), 2))
 
 
 def account_id(uid12, epoch):
@@ -194,7 +213,15 @@ def _strict_der(raw):
 
 
 def _sha1_opening(data):
-    # Original bounded SHA-1 implementation: device hash modules expose no raw SHA-1.
+    if len(data) > 73:
+        raise ValueError('opening too large')
+    if _native_sha1_opening is not None:
+        return _native_sha1_opening(data)
+    return _sha1_opening_python(data)
+
+
+def _sha1_opening_python(data):
+    # Original bounded fallback for older simulators and independent host tests.
     # Only DER openings of <=73 bytes are accepted; at most two compression blocks.
     if len(data) > 73:
         raise ValueError('opening too large')
@@ -287,13 +314,21 @@ class Material:
                     scalar_commitments=[[hx(v) for v in row] for row in self.commitments],
                     auxiliary_commitments=[hx(v) for v in self.aux_commitments])
 
-    def public_batch(self):
+    def public_batch(self, purpose=None):
         network, construction, profile, account, role, index = _coordinates(self.coordinates)
         identity = ngu.hash.sha256s(b'COLDCARD-PQSB/WALLET\x00' + self.coordinates[:38] + self.tag)
-        return dict(format='coldcard-pqsb-public', version=1, derivation_version=1,
+        version = int.from_bytes(self.coordinates[:2], 'big')
+        result = dict(format='coldcard-pqsb-public', version=version, derivation_version=version,
                     network=network, construction=construction, profile=profile,
                     account=hexlify(account).decode(), wallet_tag=hexlify(self.tag).decode(),
                     wallet_id=hexlify(identity).decode(), vaults=[self.public_vault()])
+        if version == 2:
+            if purpose is None: purpose = 'discovery'
+            if purpose not in ('discovery','allocated'): raise ValueError('invalid public purpose')
+            result['purpose'] = purpose
+        elif purpose is not None:
+            raise ValueError('v1 has no purpose field')
+        return result
 
 
 def derive(root, coords47):

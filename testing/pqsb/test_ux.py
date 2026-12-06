@@ -18,6 +18,44 @@ SHARED = Path(__file__).resolve().parents[2] / 'shared'
 
 
 class UXTests(unittest.TestCase):
+    def test_recovery_labels_distinguish_legacy_metadata_and_v2_discovery(self):
+        account=dict(network='regtest',construction='segwit-pins',profile=64,wallet_id='public-id')
+        self.assertIn('v1: public metadata required for recovery',self.ui._identity(dict(account,derivation_version=1)))
+        self.assertIn('seed/passphrase-only discovery',self.ui._identity(dict(account,derivation_version=2)))
+        self.assertIn('Spending requires trusted signing history',self.ui._identity(dict(account,derivation_version=2)))
+
+
+    def test_discovery_reachable_without_signing_authority(self):
+        self.manager.normal=False
+        self.manager.reason='missing trusted history'
+        calls=[]
+        async def choose(*args): return 3 if not calls else None
+        async def discover(callback): calls.append(callback)
+        callback=object()
+        self.ui._choose=choose
+        self.ui._guard=lambda:'regtest'
+        with patch.dict(sys.modules, pqsb_journal=types.SimpleNamespace(),pqsb_wallet=types.SimpleNamespace(),
+                pqsb_discovery_ux=types.SimpleNamespace(run=discover),
+                pqsb_provenance_ux=types.SimpleNamespace(before_discovery=callback)):
+            self.run_async(self.ui.main())
+        self.assertEqual(calls,[callback])
+        self.assertNotIn('current',self.events)
+
+
+    def test_new_enrollment_always_selects_v2(self):
+        choices=iter([0,0])
+        async def choose(*args):return next(choices)
+        async def yes(*args):return True
+        self.ui._choose=choose;self.ui._confirm=yes;self.ui._guard=lambda:'regtest'
+        self.ui.fresh_pin=yes
+        calls=[]
+        self.manager.prepare_enrollment=lambda *a,**kw:calls.append((a,kw))
+        with patch.dict(sys.modules,pqsb_derive=types.SimpleNamespace(CONSTRUCTIONS=('segwit-pins','legacy'),SEGWIT={64:None}),
+                pqsb_journal=types.SimpleNamespace(is_erased=lambda b:True)):
+            self.run_async(self.ui._enroll())
+        self.assertEqual(calls,[(('regtest','segwit-pins',64),{'version':2})])
+
+
     def test_large_bare_script_fingerprint_avoids_address_renderer(self):
         def renderer(_):
             raise AssertionError('bare script reached ordinary address renderer')
@@ -227,7 +265,7 @@ class UXTests(unittest.TestCase):
         self.answers = ['2']
         self.run_async(self.ui.main())
         self.assertEqual(self.events, ['current', 'cancel-intent'])
-        self.assertIn('stale authority', self.stories[0][0])
+        self.assertIn('stale authority', self.stories[-1][0])
 
     def test_committed_result_uses_exact_export_for_each_selected_type(self):
         raw_p, raw_t = b'public-signed-psbt', b'public-final-transaction'

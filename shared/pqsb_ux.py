@@ -164,8 +164,12 @@ async def _read_request():
 
 
 def _identity(account):
+    version = account.get('derivation_version')
+    recovery = ('\n\nDerivation v1: public metadata required for recovery.' if version == 1 else
+                '\n\nDerivation v2: seed/passphrase-only discovery. Spending requires trusted signing history.'
+                if version == 2 else '')
     return ('Network: %s\nConstruction: %s\nProfile: %d\n\nWallet ID:\n%s' %
-            (account['network'], account['construction'], account['profile'], account['wallet_id']))
+            (account['network'], account['construction'], account['profile'], account['wallet_id'])) + recovery
 
 
 def _script_label(script):
@@ -184,6 +188,7 @@ async def _review(operation):
     review = operation.review()
     header = dict(review)
     header['wallet_id'] = _hex(review['wallet_id'])
+    header['derivation_version'] = getattr(operation, 'version', 1)
     if not await _confirm(_identity(header) + '\n\nProfile numbers describe classical work '
             'parameters, not guaranteed quantum security.\n\nOne-time vault: no replacement '
             'or second payment. Search pause lasts only until exit or power loss.', 'PQSB review'):
@@ -279,17 +284,19 @@ async def _public(account, role, index):
     import pqsb_context as context
     from pqsb_script import build
     from stash import blank_object
-    from pqsb_wallet import export_batch, _account, _wid
+    from pqsb_wallet import export_batch, _account, _wid, _root
     root, material = None, None
     record = next(v for v in _records(account['wallet_id'])
                   if v['role'] == (0 if role == 'receive' else 1) and v['index'] == index)
     warning = ('Already signed or reserved: DO NOT FUND AGAIN.\n\n' if record['state'] else '')
     try:
         if _guard() != account['network']: raise ValueError('active network changed')
-        root = context.root_for_active()
-        _account(_manager().current().state, _wid(account['wallet_id']), root)
+        state = _manager().current().state
+        root = _root(state, _wid(account['wallet_id']))
+        _account(state, _wid(account['wallet_id']), root)
         coords = derive.encode_coordinates(account['network'], account['construction'],
-            account['profile'], unhexlify(account['account']), role, index)
+            account['profile'], unhexlify(account['account']), role, index,
+            version=account.get('derivation_version', 1))
         material = derive.derive(root, coords)
         layout = build(material)
         destination = _script_label(layout.script_pubkey)
@@ -360,9 +367,11 @@ async def _enroll():
     if selected is None: return
     profile = profiles[selected]
     if not await _confirm('Enroll %s / %s / %d?\n\nProfile numbers describe classical work '
-            'parameters, not guaranteed quantum security.\n\nOne-time vaults only. Keep companion '
-            'public coordinates and device authority history. Seed words alone do not discover '
-            'all accounts. Fresh PIN creates this account.' % (network, construction, profile)):
+            'parameters, not guaranteed quantum security.\n\nVersion 2: seed/passphrase-only '
+            'discovery. Signing still requires this device\'s trusted history. Only wallets '
+            'generated with fresh Q entropy and sealed provenance can enroll. Imported or '
+            'restored seeds use Discover funds. Fresh PIN creates the next sequential account.' %
+            (network, construction, profile)):
         return
     manager = _manager()
     import pqsb_journal as journal
@@ -370,7 +379,7 @@ async def _enroll():
         if len(manager.current().state['accounts']) >= journal.MAX_ACCOUNTS:
             raise ValueError('PQSB account capacity reached')
     try:
-        manager.prepare_enrollment(network, construction, profile)
+        manager.prepare_enrollment(network, construction, profile, version=2)
         if await fresh_pin():
             await ux_show_story('Account committed. Open Accounts to verify its full identity '
                                 'and allocate a public vault.', title='PQSB enrolled')
@@ -384,13 +393,19 @@ async def main(*_):
         try:
             network = _guard()
             manager = _manager()
-            # Do not call current() on an erased installation: that would lock it.
-            # Only an already authenticated coordinator may initialize via enrollment.
+            # Discovery must remain reachable even if old/missing authority is
+            # locked. Its dedicated fresh-PIN barrier grants no signing rights.
+            choice = await _choose('PQSB (' + network + ')',
+                ['Accounts', 'Enroll account', 'Sign request', 'Discover funds'])
+            if choice is None: return
+            if choice == 3:
+                from pqsb_discovery_ux import run
+                from pqsb_provenance_ux import before_discovery
+                await run(before_discovery)
+                continue
             if not manager.normal: raise ValueError(manager.reason or 'normal login required')
             erased = journal.is_erased(manager.backend)
-            if not erased: manager.current()  # stale/corrupt history fails closed
-            choice = await _choose('PQSB (' + network + ')', ['Accounts', 'Enroll account', 'Sign request'])
-            if choice is None: return
+            if not erased: manager.current()
             if choice == 1: await _enroll()
             elif choice == 2: await sign_request()
             else:
@@ -399,8 +414,8 @@ async def main(*_):
                     await ux_show_story('No accounts for this active BIP39 wallet and network. '
                                         'Choose Enroll account to create one.', title='PQSB accounts')
                     continue
-                selected = await _choose('PQSB accounts', ['%s %d %s' %
-                    (a['construction'], a['profile'], a['wallet_id'][:8]) for a in accounts])
+                selected = await _choose('PQSB accounts', ['v%d %s %d %s' %
+                    (a['derivation_version'], a['construction'], a['profile'], a['wallet_id'][:8]) for a in accounts])
                 if selected is not None: await _account_menu(accounts[selected])
         except Exception as exc:
             from exceptions import AbortInteraction

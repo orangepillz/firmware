@@ -429,17 +429,31 @@ def build(material, scratch=None, expected_script=None):
     if material.closed:
         raise ValueError('closed derivation material')
     _, construction, profile, _, _, _ = derivation._coordinates(material.coordinates)
-    commitments = [value for row in material.commitments for value in row] + list(material.aux_commitments)
-    if any(type(value) is not bytes or len(value) != 20 for value in commitments):
-        raise ValueError('commitments must be twenty public bytes')
-    # Sort only this temporary public-reference list. A second hash set costs
-    # several KiB and fragments the heap while validating Legacy change.
-    commitments.sort()
-    if any(commitments[i] == commitments[i-1] for i in range(1, len(commitments))):
-        raise ValueError('repeated vault commitment')
-    if construction == 'legacy' and any(derivation._strict_der(value) for value in commitments):
-        raise ValueError('legacy commitment must not be a DER signature')
-    del commitments
+    # Reject malformed dimensions before the bounded quadratic public check.
+    if construction == 'segwit-pins':
+        expected_sizes, expected_aux = (derivation.SEGWIT[profile][1],), 0
+    else:
+        expected_sizes, expected_aux = derivation.LEGACY[profile][3], derivation.LEGACY[profile][2]
+    if (len(material.commitments) != len(expected_sizes)
+            or len(material.aux_commitments) != expected_aux
+            or any(len(row) != size for row, size in zip(material.commitments, expected_sizes))):
+        raise ValueError('commitment shape')
+    # At most 356 public entries for the current profiles: 63,190 comparisons.
+    # Avoid a contiguous multi-KiB flattened reference list while Legacy change
+    # validation retains both PSBT scripts and the reserved search arena.
+    rows = tuple(material.commitments) + (material.aux_commitments,)
+    for row_number, row in enumerate(rows):
+        for column, value in enumerate(row):
+            if type(value) is not bytes or len(value) != 20:
+                raise ValueError('commitments must be twenty public bytes')
+            if construction == 'legacy' and derivation._strict_der(value):
+                raise ValueError('legacy commitment must not be a DER signature')
+            for previous_row in range(row_number + 1):
+                limit = column if previous_row == row_number else len(rows[previous_row])
+                for previous_column in range(limit):
+                    if value == rows[previous_row][previous_column]:
+                        raise ValueError('repeated vault commitment')
+    del rows
     gc.collect()
     public = material.public_key()
     layout = Layout()

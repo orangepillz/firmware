@@ -98,7 +98,8 @@ class SignerTests(unittest.TestCase):
         self.extra = patch.dict(sys.modules,pqsb_authority=self.authority)
         self.extra.start(); self.addCleanup(self.extra.stop)
         wallet = load('pqsb_wallet')
-        self.wallet_patch = patch.dict(sys.modules,pqsb_wallet=wallet)
+        self.wallet_patch = patch.dict(sys.modules,pqsb_wallet=wallet,
+                                       pqsb_v2_policy=load('pqsb_v2_policy'))
         self.wallet_patch.start(); self.addCleanup(self.wallet_patch.stop)
         self.signer = load('pqsb_signer')
         self.addCleanup(self.signer.cancel_active)

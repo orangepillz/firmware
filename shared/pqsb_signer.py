@@ -14,6 +14,7 @@ import pqsb_journal as journal
 import pqsb_derive as derive
 import pqsb_psbt as wire
 import pqsb_crypto as crypto
+import pqsb_v2_policy as version_policy
 from pqsb_wallet import _account, _wid
 
 _active = None
@@ -49,6 +50,7 @@ class Signing:
             raise ValueError('another authority transition is pending')
         if type(raw) is not bytes or len(raw) > wire.MAX_REQUEST_BYTES:
             raise ValueError('PQSB request exceeds device admission limit')
+        self._version = wire.peek_version(raw)
         gc.collect()
         import _pqsb_engine
         # Reserve empty storage before validation allocates many small objects.
@@ -58,10 +60,10 @@ class Signing:
         root = None
         try:
             self.scratch = bytearray(10000)
-            root = context.root_for_active()
             self.network = _network()
             snapshot = manager.current()
-            self.request = wire.validate(raw, snapshot.state, root, self.network, scratch=self.scratch)
+            root = version_policy.signing_root(snapshot.state, self._version.to_bytes(2,'big'))
+            self.request = wire.validate(raw, snapshot.state, root, self.network, scratch=self.scratch, expected_version=self.version)
             self.identity = bytearray(ngu.hash.sha256s(root))
             self.epoch = snapshot.epoch
             self.generation = context.generation()
@@ -77,11 +79,17 @@ class Signing:
         self.binding = self.request.binding
         _active = self
 
+    @property
+    def version(self):
+        return self._version
+
     def _context(self):
         _policy()
         if self.phase == 'closed' or _network() != self.network:
             raise ValueError('signing context changed')
-        root = context.root_for_active()
+        if self.coordinates[:2] != self.version.to_bytes(2,'big'):
+            raise ValueError('operation coordinate version changed')
+        root = version_policy.signing_root(self.manager.current().state, self.coordinates)
         if ngu.hash.sha256s(root) != self.identity or self.phase == 'closed':
             blank_object(root)
             self.close()
@@ -165,7 +173,7 @@ class Signing:
             if snapshot.epoch != self.epoch or self.manager.pending is not None:
                 raise ValueError('authority changed during search')
             # Recheck ownership, funding and every approved field independently.
-            req = wire.validate(self.request.psbt.serialize(), snapshot.state, root, self.network, scratch=self.scratch)
+            req = wire.validate(self.request.psbt.serialize(), snapshot.state, root, self.network, scratch=self.scratch, expected_version=self.version)
             if req.binding != self.binding:
                 raise ValueError('request changed during search')
             self.request = None
@@ -212,6 +220,11 @@ class Signing:
     def committed(self):
         if self.phase != 'awaiting-pin':
             raise ValueError('fresh PIN commit required')
+        root = None
+        try:
+            root = self._context()
+        finally:
+            blank_object(root)
         snapshot = self.manager.current()
         if snapshot.epoch <= self.epoch:
             raise ValueError('fresh PIN commit not completed')
@@ -246,7 +259,14 @@ def export(wallet_id, role, index, file_type='P'):
     if file_type not in ('P','T'):
         raise ValueError('result file type must be P or T')
     snapshot = authority.coordinator().current()
-    root = context.root_for_active()
+    account = None
+    for candidate in snapshot.state['accounts']:
+        if journal.wallet_id(candidate) == wid:
+            account = candidate
+            break
+    if account is None:
+        raise ValueError('wallet is not enrolled in current authority history')
+    root = version_policy.signing_root(snapshot.state, account['context'] + bytes(9))
     try:
         account = _account(snapshot.state,wid,root)
         if derive.NETWORKS[account['context'][2]] != _network():
@@ -254,6 +274,8 @@ def export(wallet_id, role, index, file_type='P'):
     finally:
         blank_object(root)
     result = journal.result(snapshot,wid,role,index)
+    if wire.peek_version(result, maximum=wire.MAX_BYTES) != int.from_bytes(account['context'][:2],'big'):
+        raise ValueError('journal result protocol mismatch')
     if file_type == 'P': return result
     psbt = wire.PSBT.parse(result)
     if psbt.global_map.get(wire.proprietary(5)) != b'\x01':

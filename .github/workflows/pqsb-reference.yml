@@ -40,7 +40,7 @@ jobs:
       - name: Obtain pinned companion for device engine interoperability
         run: |
           git clone https://github.com/orangepillz/PQSB.git "$RUNNER_TEMP/pqsb"
-          git -C "$RUNNER_TEMP/pqsb" checkout --detach 02963c1c340d5dc36bf4165f127024f10e9fa4e2
+          git -C "$RUNNER_TEMP/pqsb" checkout --detach 231da9b2cb6cddd6758ebaaa55d996743cf0c9f0
       - name: Check final assembly against actual consensus verifier
         run: |
           python testing/pqsb/test_crypto.py --companion "$RUNNER_TEMP/pqsb" --consensus-verifier "$RUNNER_TEMP/pqsb-reference/pqai-btc-everything/implementation-app/verifier/target/release/qsb_verify"
@@ -48,6 +48,7 @@ jobs:
         run: |
           python testing/pqsb/test_psbt_device.py --companion "$RUNNER_TEMP/pqsb"
           python testing/pqsb/test_signer.py --companion "$RUNNER_TEMP/pqsb"
+          python testing/pqsb/test_versions.py --companion "$RUNNER_TEMP/pqsb"
       - name: Build actual native engine and search public full-profile fixtures
         timeout-minutes: 10
         run: |
@@ -68,7 +69,7 @@ jobs:
       - name: Obtain pinned companion protocol and public fixtures
         run: |
           git clone https://github.com/orangepillz/PQSB.git "$RUNNER_TEMP/pqsb"
-          git -C "$RUNNER_TEMP/pqsb" checkout --detach 02963c1c340d5dc36bf4165f127024f10e9fa4e2
+          git -C "$RUNNER_TEMP/pqsb" checkout --detach 231da9b2cb6cddd6758ebaaa55d996743cf0c9f0
       - name: Obtain ARM linker for layout boundary checks
         run: |
           sudo apt-get update
@@ -80,11 +81,14 @@ jobs:
       - name: Check active context and fail-closed authority transitions
         run: |
           python testing/pqsb/test_context.py
+          python testing/pqsb/test_sha1.py
           python testing/pqsb/test_journal.py
           python testing/pqsb/test_authority.py
+          python testing/pqsb/test_provenance.py
           python testing/pqsb/test_journal_layout.py
           python testing/pqsb/test_upgrade_bounds.py
       - name: Check Q review, PIN lifecycle and explicit simulator model
         run: |
           python testing/pqsb/test_ux.py
+          python testing/pqsb/test_discovery_ux.py
           python testing/pqsb/test_sim_model.py
