@@ -173,10 +173,16 @@ class Signing:
             if snapshot.epoch != self.epoch or self.manager.pending is not None:
                 raise ValueError('authority changed during search')
             # Recheck ownership, funding and every approved field independently.
-            req = wire.validate(self.request.psbt.serialize(), snapshot.state, root, self.network, scratch=self.scratch, expected_version=self.version)
+            # Keep one immutable wire snapshot, not both the old parsed request
+            # and a second full Legacy layout while reconstructing it. The
+            # originally approved binding remains separate and is checked below.
+            raw = self.request.psbt.serialize()
+            self.request = None
+            gc.collect()
+            req = wire.validate(raw, snapshot.state, root, self.network, scratch=self.scratch, expected_version=self.version)
+            del raw
             if req.binding != self.binding:
                 raise ValueError('request changed during search')
-            self.request = None
             gc.collect()
             material = derive.derive(root,self.coordinates)
             final = crypto.complete(material,req.tx,req.amount,claim,req.layout,scratch=self.scratch)
