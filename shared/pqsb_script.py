@@ -105,6 +105,32 @@ def dummy_signature(index):
     return bytes((48, 6, 2, 1, DUMMY_X[index % 58], 2, 1, index // 58 + 1, 1))
 
 
+class _LabelSlots:
+    """Fixed public symbolic slots, avoiding a contiguous multi-KiB allocation."""
+    def __init__(self, capacity):
+        from array import array
+        if type(capacity) is not int or not 1 <= capacity <= 700:
+            raise ValueError('symbolic slot capacity')
+        self.capacity = capacity
+        self.chunks = [array('I', bytes(min(64, capacity-offset)*4))
+                       for offset in range(0, capacity, 64)]
+
+    def __len__(self):
+        return self.capacity
+
+    def __getitem__(self, index):
+        if not 0 <= index < self.capacity:
+            raise IndexError('symbolic slot index')
+        return self.chunks[index >> 6][index & 63]
+
+    def __setitem__(self, index, value):
+        if not 0 <= index < self.capacity:
+            raise IndexError('symbolic slot index')
+        # Encoded symbolic identities fit in 25 bits; zero is valid only inside
+        # the live count. Discarded slots are zeroed and are never iterated.
+        self.chunks[index >> 6][index & 63] = 0 if value is None else value
+
+
 class _Labels:
     # Store symbolic identities as immediate integers, avoiding hundreds of
     # retained tuple allocations for Legacy. These are positions, not secrets.
@@ -136,7 +162,7 @@ class _Labels:
         return result
 
     def __init__(self, initial, capacity):
-        self.items = [None] * capacity
+        self.items = _LabelSlots(capacity)
         self.count = 0
         for label in initial:
             self.append(label)
