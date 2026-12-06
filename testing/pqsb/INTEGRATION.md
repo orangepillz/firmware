@@ -59,8 +59,9 @@ Returned P/T must agree and independently pass consensus verification.
 
 The test rejects modified outputs and a new spending intent for the same vault,
 checks exact result re-export, and exercises mining, balances, reorgs and SQLite
-restart. SegWit must pass ordinary mempool policy. For historical v1 integration,
-add `--derivation-version 1`; v2 is the default.
+restart. SegWit must pass ordinary mempool policy. This live menu workflow creates
+v2 wallets only. Historical v1 compatibility is covered by `test_derivation.py`,
+`test_versions.py` and the native vector suite; the current menu does not enroll v1.
 
 For Legacy use a fresh output directory and both `--construction legacy` and
 `--legacy-nonstandard`. That starts a distinct permissive regtest node. Legacy
@@ -121,3 +122,9 @@ python testing/pqsb/upstream_wallet.py --firmware . \
 The setup client is closed before pytest obtains its sole connection. The runner
 retains JUnit, simulator and pytest logs plus commit/binary hashes. These tests
 use public fixture mnemonics, not a real user's seed.
+
+The isolated Core helper bounds CLI RPCs (30 seconds), startup (30 seconds),
+stop RPC (2 seconds), process shutdown (15 seconds), and final kill wait
+(5 seconds). Exceptions close its RPC connection and process log. Run
+`python testing/pqsb/test_recovery_support.py` for unsupported-v1 admission and
+hung-RPC/ignored-termination cleanup regressions without a Bitcoin node.

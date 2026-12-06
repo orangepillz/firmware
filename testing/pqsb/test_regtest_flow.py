@@ -109,13 +109,9 @@ def run(args):
     env=dict(os.environ)
     env.setdefault('NODE_PATH',str(ROOT/'toolchains/browser-test/node_modules'))
     store=Store(output/'watch.sqlite')
-    flags=['--set','chain='+('BTC' if args.network=='main' else 'XRT')]
-    recovery=None
-    if args.derivation_version==2:
-        spec=importlib.util.spec_from_file_location('v2_device_setup',Path(__file__).with_name('recovery.py'))
-        recovery=importlib.util.module_from_spec(spec);spec.loader.exec_module(recovery)
-        simulator=recovery.driver_type(FIRMWARE)(args.python,output/'simulator.log')
-    else:simulator=QSimulator(args.python,output/'simulator.log',flags)
+    spec=importlib.util.spec_from_file_location('v2_device_setup',Path(__file__).with_name('recovery.py'))
+    recovery=importlib.util.module_from_spec(spec);spec.loader.exec_module(recovery)
+    simulator=recovery.driver_type(FIRMWARE)(args.python,output/'simulator.log')
     with IsolatedCore(args.core_bin,output/'core',args.legacy_nonstandard) as core, simulator as q, ExitStack() as resources:
         watch=WatchApp(store,{'regtest':core.rpc},verifier=verifier)
         site=resources.enter_context(LocalWatchServer(watch))
@@ -177,13 +173,12 @@ def run(args):
             q.key('\x1b')
             return raw
 
-        if recovery:
-            device=recovery.Device(q,b'live-v2-A000')
-            device.generate();device.passphrase('TREZOR')
+        device=recovery.Device(q,b'live-v2-A000')
+        device.generate();device.passphrase('TREZOR')
         q.choose_menu('PQSB'); story('Enroll account')
         choose('2','PQSB construction')
         choose('1' if args.construction=='segwit-pins' else '2','Classical profile')
-        choose('1','next sequential account' if recovery else 'Fresh PIN creates this account')
+        choose('1','next sequential account')
         q.key('\r'); q.pin(); story('Account committed')
         q.key('\r'); story('Enroll account')
         choose('1','PQSB accounts'); choose('1','Allocate receive')
@@ -368,7 +363,8 @@ def main():
     p.add_argument('--consensus-verifier',type=Path,required=True)
     p.add_argument('--construction',choices=('segwit-pins','legacy'),default='segwit-pins')
     p.add_argument('--network',choices=('regtest',),default='regtest')
-    p.add_argument('--derivation-version',type=int,choices=(1,2),default=2)
+    p.add_argument('--derivation-version',type=int,choices=(2,),default=2,
+                   help='current Q menu creates v2 wallets; v1 compatibility has separate suites')
     p.add_argument('--legacy-nonstandard',action='store_true')
     p.add_argument('--core-bin',type=Path,default=ROOT/'toolchains/bitcoin-core-32.1/bitcoin-32.1/bin')
     p.add_argument('--core-only',action='store_true',help='Research isolated node/funding/scanner only; never start Q GUI')

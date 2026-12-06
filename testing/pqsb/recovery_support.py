@@ -49,14 +49,22 @@ class IsolatedCore:
     Legacy must explicitly select a distinct nonstandard node. This is not a
     companion RPC capability or a claim of ordinary Legacy relay support.
     """
+    RPC_TIMEOUT = 30
+    START_TIMEOUT = 30
+    STOP_TIMEOUT = 2
+    SHUTDOWN_TIMEOUT = 15
+    KILL_TIMEOUT = 5
+
     def __init__(self, binaries, directory, legacy=False):
         self.bin, self.directory, self.legacy = binaries.resolve(), directory, legacy
-    def call(self, method, *params, wallet=False):
+        self.process = self.log = self.rpc = None
+    def call(self, method, *params, wallet=False, timeout=None):
         command = [str(self.bin/'bitcoin-cli'), '-regtest', '-datadir='+str(self.directory), '-rpcport='+str(self.port)]
         if wallet: command.append('-rpcwallet=funder')
         command.append(method)
         command.extend(json.dumps(v, separators=(',', ':')) if not isinstance(v,str) else v for v in params)
-        value = subprocess.check_output(command, text=True, stderr=subprocess.PIPE).strip()
+        value = subprocess.check_output(command, text=True, stderr=subprocess.PIPE,
+            timeout=self.RPC_TIMEOUT if timeout is None else timeout).strip()
         if not value:
             return None  # bitcoin-cli prints an empty response for JSON null
         try: return json.loads(value)
@@ -67,16 +75,18 @@ class IsolatedCore:
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0)); self.port=sock.getsockname()[1]
         self.log=(self.directory/'process.log').open('w')
-        self.process=subprocess.Popen([str(self.bin/'bitcoind'), '-regtest', '-datadir='+str(self.directory),
-            '-server=1', '-listen=0', '-connect=0', '-dnsseed=0', '-discover=0', '-networkactive=0',
-            '-rpcbind=127.0.0.1', '-rpcallowip=127.0.0.1', '-rpcport='+str(self.port),
-            '-txindex=0', '-prune=0', '-fallbackfee=0.00001000',
-            '-acceptnonstdtxn='+str(int(self.legacy))], stdout=self.log, stderr=subprocess.STDOUT)
         try:
-            end=time.monotonic()+30
+            self.process=subprocess.Popen([str(self.bin/'bitcoind'), '-regtest', '-datadir='+str(self.directory),
+                '-server=1', '-listen=0', '-connect=0', '-dnsseed=0', '-discover=0', '-networkactive=0',
+                '-rpcbind=127.0.0.1', '-rpcallowip=127.0.0.1', '-rpcport='+str(self.port),
+                '-txindex=0', '-prune=0', '-fallbackfee=0.00001000',
+                '-acceptnonstdtxn='+str(int(self.legacy))], stdout=self.log, stderr=subprocess.STDOUT)
+            end=time.monotonic()+self.START_TIMEOUT
             while True:
-                try: info=self.call('getblockchaininfo'); break
-                except subprocess.CalledProcessError:
+                remaining = end-time.monotonic()
+                if remaining <= 0: raise TimeoutError('isolated Core startup deadline')
+                try: info=self.call('getblockchaininfo', timeout=min(2, remaining)); break
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
                     if self.process.poll() is not None or time.monotonic()>end: raise
                     time.sleep(.1)
             from qsb2.coldcard.chain import CoreRPC, GENESIS
@@ -91,12 +101,20 @@ class IsolatedCore:
         except BaseException:
             self.__exit__(None,None,None); raise
     def __exit__(self,*_):
-        if self.process.poll() is None:
-            try: self.call('stop')
-            except subprocess.CalledProcessError: self.process.terminate()
-            try: self.process.wait(timeout=15)
-            except subprocess.TimeoutExpired: self.process.kill(); self.process.wait()
-        self.log.close()
+        try:
+            if self.process is not None and self.process.poll() is None:
+                try: self.call('stop', timeout=self.STOP_TIMEOUT)
+                except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                    self.process.terminate()
+                try: self.process.wait(timeout=self.SHUTDOWN_TIMEOUT)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait(timeout=self.KILL_TIMEOUT)
+        finally:
+            try:
+                if self.rpc is not None: self.rpc.close()
+            finally:
+                if self.log is not None: self.log.close()
     def fund(self, script):
         from qsb2.coldcard import payment
         raw=payment.serialize_tx(dict(version=2,locktime=0,inputs=[],outputs=[(100000,script)]))

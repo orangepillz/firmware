@@ -92,3 +92,4 @@ jobs:
           python testing/pqsb/test_ux.py
           python testing/pqsb/test_discovery_ux.py
           python testing/pqsb/test_sim_model.py
+          python testing/pqsb/test_recovery_support.py
