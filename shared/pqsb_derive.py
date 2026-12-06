@@ -306,6 +306,15 @@ class Material:
         finally:
             node.blank()
 
+    def has_commitment(self, candidate):
+        # Reuse the accepted public rows. A hash set rehash retains two tables
+        # at once and fragments the constrained heap during Legacy admission.
+        # At most 356 accepted commitments: bounded comparisons, no extra pool.
+        for row in self.commitments:
+            if candidate in row:
+                return True
+        return candidate in self.aux_commitments
+
     def public_vault(self):
         public_key = self.public_key()
         values = _coordinates(self.coordinates)
@@ -345,7 +354,6 @@ def derive(root, coords47):
     limit = (1 << (8 * (max(lengths)-28)-1)) - 1
     lower, upper = limit+1, (ORDER-1)//2-limit
     material = Material(context, wallet_tag(root, context))
-    seen = set()
     try:
         for vector, size in enumerate(sizes):
             width = (upper-lower+1)//size
@@ -374,8 +382,7 @@ def derive(root, coords47):
                     for _ in range(MAX_ATTEMPTS):
                         value = lower+cell*width+stream.uniform(spread)
                         commitment = _commit_scalar(value, legacy)
-                        if commitment not in seen and (not legacy or not _strict_der(commitment)):
-                            seen.add(commitment)
+                        if not material.has_commitment(commitment) and (not legacy or not _strict_der(commitment)):
                             row.append(_mutable(value.to_bytes(32, 'big')))
                             commitments.append(commitment)
                             break
@@ -392,11 +399,10 @@ def derive(root, coords47):
                     value = stream.read(32)
                     try:
                         commitment = _commit_aux(value)
-                        accepted = commitment not in seen and not _strict_der(commitment)
+                        accepted = not material.has_commitment(commitment) and not _strict_der(commitment)
                         if accepted:
                             material.auxiliary.append(value)
                             material.aux_commitments.append(commitment)
-                            seen.add(commitment)
                             value = None
                             break
                     finally:
