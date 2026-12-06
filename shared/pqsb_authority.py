@@ -45,7 +45,7 @@ def _primary(session, allow_passphrase=True):
 
 def _root(version):
     from pqsb_context import root_for_active
-    return root_for_active() if version == 1 else root_for_active(version=version)
+    return root_for_active(version=version)
 
 
 def _source():
@@ -53,34 +53,20 @@ def _source():
     return primary_source_binding()
 
 
-def require_v2(state):
+def require_provenance(state):
     # Trusted device-only precondition for enrollment, allocation and signing.
     from pincodes import pa
     from pqsb_context import source_matches_primary
     _primary(pa)
     provenance = state.get('provenance')
     if provenance is None or not source_matches_primary():
-        raise ValueError('v2 discovery only: trusted primary-source provenance missing')
+        raise ValueError('discovery only: trusted primary-source provenance missing')
     source = _source()
     try:
         if bytes(source) != provenance['source']:
-            raise ValueError('v2 provenance belongs to another primary source')
+            raise ValueError('provenance belongs to another primary source')
     finally:
         blank_object(source)
-
-
-def _touches_v2(old, new):
-    if old.get('provenance') != new.get('provenance'): return True
-    owners = {a['context']+a['tag']: a for a in old['accounts']}
-    import pqsb_journal as journal
-    v2 = set()
-    for a in new['accounts']:
-        if a['context'][:2] == b'\x00\x02':
-            v2.add(journal.wallet_id(a))
-            if owners.get(a['context']+a['tag']) != a: return True
-    previous = {(v['wallet_id'],v['role'],v['index']):v for v in old['vaults']}
-    return any(v['wallet_id'] in v2 and previous.get((v['wallet_id'],v['role'],v['index'])) != v
-               for v in new['vaults'])
 
 
 def _discovery_binding(request):
@@ -88,8 +74,8 @@ def _discovery_binding(request):
     from pqsb_derive import encode_coordinates, enumerable_account
     value = validate_request(request)
     coords = encode_coordinates(value['network'],value['construction'],value['profile'],
-        enumerable_account(int(value['account_index'])),value['role'],int(value['start']),version=2)
-    return ngu.hash.sha256s(b'COLDCARD-PQSB/DISCOVERY-GRANT\0'+coords+value['count'].to_bytes(2,'big'))
+        enumerable_account(int(value['account_index'])),value['role'],int(value['start']),version=1)
+    return ngu.hash.sha256s(b'PQSB/DISCOVERY-GRANT\0'+coords+value['count'].to_bytes(2,'big'))
 
 
 class DiscoveryGrant:
@@ -121,7 +107,7 @@ class DiscoveryGrant:
             if blank or epoch != self.epoch or counter != epoch or context.generation() != self.generation:
                 raise ValueError('discovery authentication/context changed')
             if _discovery_binding(request) != self.binding: raise ValueError('discovery range changed')
-            root = _root(2)
+            root = _root(1)
             if ngu.hash.sha256s(root) != self.active: raise ValueError('active discovery root changed')
             source = context.active_source_binding()
             if bytes(source) != self.source: raise ValueError('active discovery source changed')
@@ -228,7 +214,7 @@ class Coordinator:
                     if prior is None:
                         raise ValueError('authority history missing')
                     version = intent[3]
-                    if version == 2: require_v2(prior.state)
+                    require_provenance(prior.state)
                     root = _root(version)
                     try:
                         if ngu.hash.sha256s(root) != intent[2]:
@@ -236,36 +222,21 @@ class Coordinator:
                     finally:
                         blank_object(root)
                     state = journal.open_intent(intent[1], key, self.uid, old_epoch)
-                elif intent[0] == 'enroll-v2':
-                    if prior is None: raise ValueError('v2 trusted history missing')
-                    require_v2(prior.state)
+                elif intent[0] == 'enroll':
+                    if prior is None: raise ValueError('trusted history missing')
+                    require_provenance(prior.state)
                     network, construction, profile, index, namespace, active_tag = intent[1:]
                     from pqsb_derive import encode_coordinates, enumerable_account, wallet_tag
-                    root = _root(2)
+                    root = _root(1)
                     try:
                         if ngu.hash.sha256s(root) != active_tag: raise ValueError('active wallet changed')
-                        zero = encode_coordinates(network,construction,profile,enumerable_account(0),'receive',0,version=2)
+                        zero = encode_coordinates(network,construction,profile,enumerable_account(0),'receive',0,version=1)
                         if wallet_tag(root,zero) != namespace: raise ValueError('namespace changed')
-                        coords = encode_coordinates(network,construction,profile,enumerable_account(index),'receive',0,version=2)
+                        coords = encode_coordinates(network,construction,profile,enumerable_account(index),'receive',0,version=1)
                         tag = wallet_tag(root,coords)
                     finally:
                         blank_object(root)
-                    state,_ = journal.enroll_v2(prior.state,self.uid,epoch,network,construction,profile,index,tag,namespace)
-                elif intent[0] == 'enroll':
-                    from pqsb_context import root_for_active
-                    from pqsb_derive import account_id, encode_coordinates, wallet_tag
-                    network, construction, profile, active_tag = intent[1:]
-                    root = root_for_active()
-                    try:
-                        if ngu.hash.sha256s(root) != active_tag:
-                            raise ValueError('active wallet changed during authentication')
-                        coords = encode_coordinates(network, construction, profile,
-                                                    account_id(self.uid, epoch), 'receive', 0)
-                        tag = wallet_tag(root, coords)
-                    finally:
-                        blank_object(root)
-                    state, _ = journal.enroll(prior.state if prior else {'accounts': [], 'vaults': []},
-                                              self.uid, epoch, network, construction, profile, tag)
+                    state,_ = journal.enroll(prior.state,self.uid,epoch,network,construction,profile,index,tag,namespace)
                 else:
                     raise ValueError('unknown authority intent')
                 journal.transition(self.backend, key, self.uid, old_epoch, epoch, state, prior=prior)
@@ -287,7 +258,7 @@ class Coordinator:
         if self.discovery_grant is not None: self.discovery_grant.close()
         root = source = None
         try:
-            root = _root(2)
+            root = _root(1)
             source = context.active_source_binding()
             counter,epoch,blank = self.probe()
             if blank: raise ValueError('primary PIN required')
@@ -306,7 +277,7 @@ class Coordinator:
             raise ValueError('discovery epoch/context changed')
         root = source = key = None
         try:
-            root = _root(2)
+            root = _root(1)
             if ngu.hash.sha256s(root) != active: raise ValueError('active discovery root changed')
             source = context.active_source_binding()
             if bytes(source) != source_binding: raise ValueError('active discovery source changed')
@@ -359,8 +330,8 @@ class Coordinator:
         key = self.key_provider(self.uid)
         try:
             image = journal.seal_intent(state, key, self.uid, prior.epoch)
-            version = 2 if _touches_v2(prior.state,state) else 1
-            if version == 2: require_v2(prior.state)
+            version = 1
+            require_provenance(prior.state)
             root = _root(version)
             try:
                 self.pending = ('state', image, ngu.hash.sha256s(root), version)
@@ -374,29 +345,23 @@ class Coordinator:
         from pqsb_derive import encode_coordinates
         if self.busy or not self.normal or self.pending is not None:
             raise ValueError('normal authentication required')
-        if type(version) is not int or version not in (1,2): raise ValueError('unsupported derivation version')
-        encode_coordinates(network, construction, profile, bytes(32), 'receive', 0, version=version)
-        if version == 2:
-            prior = self.current()
-            require_v2(prior.state)
-            if prior.state['provenance']['allocation_frozen']: raise ValueError('v2 allocation frozen')
-            root = _root(2)
-            from pqsb_derive import wallet_tag
-            try:
-                zero = encode_coordinates(network,construction,profile,bytes(32),'receive',0,version=2)
-                namespace = wallet_tag(root,zero)
-                group = zero[2:6] + namespace
-                accounts = [a for a in prior.state['accounts'] if a['context'][:2] == b'\x00\x02'
-                            and a['context'][2:6]+a['namespace_tag'] == group]
-                index = len(accounts)
-                if index >= 8 or len(prior.state['accounts']) >= 8: raise ValueError('account capacity')
-                self.pending = ('enroll-v2',network,construction,profile,index,namespace,ngu.hash.sha256s(root))
-                return index
-            finally:
-                blank_object(root)
-        root = root_for_active()
+        if type(version) is not int or version != 1: raise ValueError('unsupported derivation version')
+        encode_coordinates(network, construction, profile, bytes(32), 'receive', 0)
+        prior = self.current()
+        require_provenance(prior.state)
+        if prior.state['provenance']['allocation_frozen']: raise ValueError('allocation frozen')
+        root = _root(1)
+        from pqsb_derive import wallet_tag
         try:
-            self.pending = ('enroll', network, construction, profile, ngu.hash.sha256s(root))
+            zero = encode_coordinates(network,construction,profile,bytes(32),'receive',0)
+            namespace = wallet_tag(root,zero)
+            group = zero[2:6] + namespace
+            accounts = [a for a in prior.state['accounts']
+                        if a['context'][2:6]+a['namespace_tag'] == group]
+            index = len(accounts)
+            if index >= 8 or len(prior.state['accounts']) >= 8: raise ValueError('account capacity')
+            self.pending = ('enroll',network,construction,profile,index,namespace,ngu.hash.sha256s(root))
+            return index
         finally:
             blank_object(root)
 
@@ -428,7 +393,7 @@ class Coordinator:
     def prepare_discovery_freeze(self):
         import pqsb_journal as journal
         prior = self.current()
-        require_v2(prior.state)
+        require_provenance(prior.state)
         if prior.state['provenance']['allocation_frozen']: return False
         self.prepare_state(journal.freeze_allocations(prior.state))
         return True

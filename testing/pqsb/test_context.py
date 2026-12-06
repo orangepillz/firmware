@@ -177,7 +177,7 @@ class ContextTests(unittest.TestCase):
         self.assertIs(self.context._active_root, ref)
         self.assertNotEqual(self.context.journal_key(bytes(12)), first)
         expected_seed = self.bip39.master_secret(self.bip39.b2a_words(bytes(16)), '')
-        expected = hmac.digest(expected_seed, b'COLDCARD-PQSB/JOURNAL-AUTH\x00\x00\x01' + uid, 'sha512')[:32]
+        expected = hmac.digest(expected_seed, b'PQSB/JOURNAL-AUTH\x00\x00\x01' + uid, 'sha512')[:32]
         self.assertEqual(first, expected)
         self.blank(expected_seed); self.blank(first)
         self.primary[0] = 1
@@ -240,27 +240,26 @@ class ContextTests(unittest.TestCase):
         extract('seed.py', {'calc_bip39_passphrase', 'set_bip39_passphrase', 'apply_pass_value'}, ns)
         return ns, candidates, make_capture, types.SimpleNamespace(dis=dis, settings=settings)
 
-    def test_both_roots_and_exact_passphrase_source_binding(self):
+    def test_single_root_and_exact_passphrase_source_binding(self):
         pending,target=self.capture('TREZOR')
-        v1,v2,source=pending.root,pending.root_v2,pending.source
-        self.assertNotEqual(v1,v2)
+        v1,source=pending.root,pending.source
         self.pa.tmp_value=target;pending.activate()
         self.assertTrue(self.context.source_matches_primary())
         primary_binding=self.context.primary_source_binding()
         self.assertIsInstance(primary_binding,bytearray);self.assertEqual(primary_binding,source)
         self.blank(primary_binding);self.assertTrue(any(source))
-        self.assertEqual(self.context.root_for_active(2),v2)
+        self.assertEqual(self.context.root_for_active(1),v1)
         other,_=self.capture('wrong passphrase')
-        self.assertNotEqual(other.root_v2,v2);other.close()
+        self.assertNotEqual(other.root,v1);other.close()
         self.context.clear()
-        self.assertFalse(any(v1));self.assertFalse(any(v2));self.assertFalse(any(source))
+        self.assertFalse(any(v1));self.assertFalse(any(source))
         temporary=bytearray(72);temporary[0]=0x82
         binary=self.bip39.master_secret(self.bip39.b2a_words(bytes(32)),'TREZOR')
         imported=self.context.PassphraseCapture()
         imported.capture(binary);imported.bind_source(temporary);imported.bind(target)
         self.blank(binary);self.pa.tmp_value=target;imported.activate()
         self.assertFalse(self.context.source_matches_primary())
-        self.assertTrue(any(self.context.root_for_active(2)))
+        self.assertTrue(any(self.context.root_for_active(1)))
         self.context.clear();self.pa.tmp_value=temporary
         self.assertFalse(self.context.source_matches_primary())
         self.pa.tmp_value=None
@@ -269,9 +268,9 @@ class ContextTests(unittest.TestCase):
     def test_unknown_source_and_partial_dual_capture_fail_closed(self):
         candidate=self.context.PassphraseCapture()
         first_root=bytearray(b'R'*64)
-        with patch.object(self.context,'root_from_binary_seed',side_effect=[first_root,RuntimeError('v2 capture failed')]):
+        with patch.object(self.context,'root_from_binary_seed',side_effect=RuntimeError('capture failed')):
             with self.assertRaises(RuntimeError):candidate.capture(bytes(64))
-        self.assertFalse(any(first_root));self.assertIsNone(candidate.root);self.assertIsNone(candidate.root_v2)
+        self.assertIsNone(candidate.root)
         seed=self.bip39.master_secret(self.bip39.b2a_words(bytes(16)),'')
         candidate.capture(seed);self.blank(seed)
         with self.assertRaises(ValueError):candidate.bind(bytes([1])+bytes(71))
@@ -348,7 +347,7 @@ context.clear()
 candidate.activate()
 retained = context._active_root
 active = context.root_for_active()
-expected = unhexlify('edd07e7930593fb38b266482450808266fbea666eea99b7860c65375430dd79923adb7a58488a013b9206de87b8c3dd7d85407d428fe3f29a9eb182660714685')
+expected = unhexlify('c47409507fa0c986aabe541187bb96b0bcd1a871419820ec55e783100c819e4712eed85dc78373ad099490fcc8034735e6b1b89bd52c1f33cb9336231c8f92b0')
 assert active == expected and active != plain
 journal = context.journal_key(uid)
 assert journal == key and context._active_root is retained

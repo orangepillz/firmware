@@ -13,9 +13,9 @@ from recovery_support import IsolatedCore
 
 
 class HarnessTests(unittest.TestCase):
-    def test_unsupported_v1_rejected_before_starting_a_wallet(self):
+    def test_unsupported_version_rejected_before_starting_a_wallet(self):
         result = subprocess.run([sys.executable, str(Path(__file__).with_name('test_regtest_flow.py')),
-            '--companion', 'unused', '--consensus-verifier', 'unused', '--derivation-version', '1'],
+            '--companion', 'unused', '--consensus-verifier', 'unused', '--derivation-version', '9'],
             capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 2)
         self.assertIn('--derivation-version', result.stderr)

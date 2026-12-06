@@ -16,7 +16,7 @@ class OutputTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.path=Path(self.temp.name);self.calls=[];self.cancel=False;self.corrupt=False;self.gen=0;self.intake=1;self.scanned=None;self.grants=[]
-        self.request=dict(format='coldcard-pqsb-discovery-request',version=2,network='regtest',
+        self.request=dict(format='pqsb-discovery-request',version=1,network='regtest',
             construction='segwit-pins',profile=64,account_index='0',role='receive',start='0',count=2)
         self.request_file=self.path/'request.json';self.request_file.write_text(json.dumps(self.request))
         owner=self
@@ -137,8 +137,8 @@ class OutputTests(unittest.TestCase):
         for n in (0,1,15,16,3327,3328):
             self.assertEqual(policy.parse_checkpoint(policy.sweep_checkpoint('regtest',n),'regtest'),n)
         for raw in (b'{}',b'X'*513,policy.sweep_checkpoint('main',0),
-                    b'{"format":"coldcard-pqsb-discovery-checkpoint","version":2,"network":"regtest","next":"3329"}',
-                    b'{"format":"coldcard-pqsb-discovery-checkpoint","version":2,"network":"regtest","next":"01"}'):
+                    b'{"format":"pqsb-discovery-checkpoint","version":2,"network":"regtest","next":"3329"}',
+                    b'{"format":"pqsb-discovery-checkpoint","version":2,"network":"regtest","next":"01"}'):
             with self.assertRaises(ValueError):policy.parse_checkpoint(raw,'regtest')
 
     def test_multiinterval_sweep_resume_cancel_and_expired_grant(self):

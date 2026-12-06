@@ -1036,12 +1036,12 @@ async def make_new_wallet(nwords):
                 # Explain the irreversible optional choice only AFTER capturing
                 # the exact no-suspension commit result, before preparing intent.
                 if await ux_show_story('Your Bitcoin wallet is ready.\n\n'
-                        'To create one-time PQSB v2 vaults on this device, seal its '
+                        'To create one-time PQSB v1 vaults on this device, seal its '
                         'fresh-seed record now with a fresh PIN login.\n\n'
-                        'ENTER: seal now.\nCANCEL: skip. PQSB v2 will be discovery-only '
+                        'ENTER: seal now.\nCANCEL: skip. PQSB v1 will be discovery-only '
                         'for this seed installation; restoring these words does not '
                         'recreate this setup.\n\nThis does not sign a payment.',
-                        title='Optional PQSB v2') != 'y':
+                        title='Optional PQSB v1') != 'y':
                     return
                 # No source/word/context change during the explanation may
                 # inherit the opportunity created by the original HW entropy.

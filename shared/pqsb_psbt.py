@@ -17,7 +17,7 @@ MAX_BYTES = 512_000
 MAX_RECORDS = 1024
 MAX_KEY = 1024
 MAX_IO = 256
-PREFIX = b'COLDCARD-PQSB'
+PREFIX = b'PQSB'
 MAGIC = b'psbt\xff'
 
 
@@ -393,7 +393,7 @@ def peek_version(raw, maximum=MAX_REQUEST_BYTES):
             if length != 2:
                 raise ValueError('invalid protocol version size')
             value = reader.take(2)
-            if value not in (b'\x00\x01', b'\x00\x02'):
+            if value != b'\x00\x01':
                 raise ValueError('unsupported PQSB protocol version')
             version = int.from_bytes(value, 'big')
         else:
@@ -408,9 +408,9 @@ def request_binding(psbt):
     global_map.pop(proprietary(2), None)
     digest = sha256()
     version = global_map.get(proprietary(1))
-    if version not in (b'\x00\x01', b'\x00\x02'):
+    if version != b'\x00\x01':
         raise ValueError('unsupported PQSB protocol version')
-    digest.update(b'COLDCARD-PQSB/REQUEST\0' + version)
+    digest.update(b'PQSB/REQUEST\0' + version)
     for part in PSBT(global_map, psbt.inputs, psbt.outputs).parts():
         digest.update(part)
     return digest.digest()
@@ -480,11 +480,11 @@ def validate(raw, state, root, network, scratch=None, expected_version=None):
     if tx['version'] != 2 or tx['locktime'] != LOCKTIME_MIN or tx['sequence'] != SEQUENCE_MIN:
         raise ValueError('unsupported initial transaction/search state')
     fields = _scope(psbt.global_map, (0,251), (1,2,3,4,5), (1,2,3,4,5,6))
-    if set(fields) != {1,2,3,4,5} or fields[1] not in (b'\x00\x01', b'\x00\x02') or fields[3] != POLICY or fields[5] != b'\x00':
+    if set(fields) != {1,2,3,4,5} or fields[1] != b'\x00\x01' or fields[3] != POLICY or fields[5] != b'\x00':
         raise ValueError('missing or invalid PQSB global metadata')
     protocol = fields[1]
     if expected_version is not None and (type(expected_version) is not int
-            or expected_version not in (1,2) or int.from_bytes(protocol,'big') != expected_version):
+            or expected_version != 1 or int.from_bytes(protocol,'big') != expected_version):
         raise ValueError('protocol changed after version dispatch')
     wid, binding = fields[4], fields[2]
     if len(wid) != 32 or len(binding) != 32 or request_binding(psbt) != binding:

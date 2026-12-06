@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate and verify PUBLIC compromised v1/v2 fixtures into a new directory.
+"""Regenerate and verify PUBLIC compromised v1 fixtures into a new directory.
 
 This test-only oracle is not a companion wallet/key-derivation capability.
 It never accepts user mnemonic, seed, or private-key inputs.
@@ -26,7 +26,7 @@ def main():
     args.output.mkdir(parents=True,exist_ok=False)
     hashes={}
     all_secrets={}
-    for version in (1,2):
+    for version in (1,):
         secret=oracle.generate(version)
         assert len(secret['vectors'])==26
         assert secret==json.loads((fixtures/f'derivation-v{version}-vectors.json').read_text())
@@ -38,7 +38,7 @@ def main():
                 auxiliary_commitments=item['commitments'] if legacy else [])
             batch=public.make_public_batch(network=item['network'],construction=item['construction'],
                 profile=item['profile'],account=item['account'],wallet_tag=item['wallet_tag'],
-                vaults=[vault],version=version)
+                vaults=[vault],version=version,purpose='allocated')
             assert public.reconstruct_public(batch)[0]['script']==item['script_hex']
             batches.append(batch)
         assert batches==json.loads((fixtures/f'public-v{version}-vectors.json').read_text())
@@ -46,8 +46,7 @@ def main():
             raw=(json.dumps(value,indent=2)+'\n').encode()
             (args.output/name).write_bytes(raw);hashes[name]=hashlib.sha256(raw).hexdigest()
         all_secrets[version]=secret
-    assert all_secrets[1]['binary_seed_hex']==all_secrets[2]['binary_seed_hex']
-    result=dict(status='PASS',public_compromised_fixtures=True,versions=[1,2],vectors=52,
+    result=dict(status='PASS',public_compromised_fixtures=True,versions=[1],vectors=26,
                 network_profiles_each_version=26,sha256=hashes)
     (args.output/'manifest.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result,indent=2))

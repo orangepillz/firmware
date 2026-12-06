@@ -1,22 +1,23 @@
 # PQSB for COLDCARD Q: execution record
 
-Status: firmware F1–F5 and companion C0–C2 are merged. Enumerable v2 replacement-device discovery
-has passed its isolated regtest acceptance; companion R-C and firmware R-Q are merged.
-F6 acceptance is merged; the F7 Q development artifact is built and independently
-qualified. [PR 8](https://github.com/orangepillz/firmware/pull/8) records final delivery review. Original requirements are preserved
-in [requirements.md](requirements.md). The [deterministic wallet / watch-only /
-PSBT / BBQr amendment](amendment-deterministic-watch-only.md) supersedes conflicting
-original options: BIP39 deterministic recovery, genuine PSBT and two-way BBQr are
-required; microSD remains a fallback. No extra secret salt or device-only vault
-entropy is permitted.
+Current work: a user-authorized greenfield reset replaces the protocol with sole
+enumerable v1. All roots, stream domains, public formats and PSBT namespace use
+`PQSB`; device authority retains mandatory fresh-generation provenance and
+one-time disclosure protection. There is no migration or compatibility mode.
+Existing test wallets/exports are disposable. See [authority.md](authority.md),
+[recovery.md](recovery.md) and [q-workflow.md](q-workflow.md) for current behavior.
 
-The later [seed-only discovery amendment](amendment-seed-only-discovery.md) is
-also required. Existing v1 UID/epoch account namespaces require public metadata
-and do **not** satisfy replacement-device discovery. Preserve that version for
-compatibility; add an independently reviewed enumerable version and a public-only
-Q/companion discovery loop before F6/F7 completion. Discovery must not restore
-missing one-time signing authority. The seed-only discovery gate has passed; this does not establish safe spend
-recovery without trusted signing history.
+The independent native tests cover 26 exact mainnet/regtest vectors and both
+native-search payment fixtures with actual consensus validation. The development
+Q build passed with text1,302,468/data188/BSS27,484. Companion integration pins
+reviewed merge `9c1ce3377684ed201f8484942a4f521a90852c14`.
+Loaded-Q acceptance and firmware review are recorded separately at integration.
+No physical Q, real funds or mainnet broadcast are implied.
+
+The ledger below and immutable evidence record earlier implementation milestones.
+Their source-specific results are historical and do not qualify changed protocol
+bytes. Original requests and amendments remain preserved as requirements history;
+the later greenfield instruction supersedes any compatibility requirement.
 
 ## Sources and base
 
@@ -70,7 +71,7 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 | C1 | PQSB: public wallet import, persistence, allocation, chain tracking | Multiple named watch-only wallets, finite receive/change pools, backup/merge/rescan, local Core RPC kept server-side, pending/confirmed/conflicted/reorg semantics; no secret flow invocation | [PQSB PR 2](https://github.com/orangepillz/PQSB/pull/2) merged `70e8f111`; CLEAN after rendered-wallet switch and exact backup-byte fixes; 55 tests, Core regtest tracking and Chrome passed |
 | C2 | PQSB: PSBT builder, BBQr animation/camera and result reconciliation | Genuine PSBT bytes as type P, returned P/T, supported-input and change checks, Legacy funding PSBT, bounded codec and real rendered-frame tests | [PQSB PR 3](https://github.com/orangepillz/PQSB/pull/3) merged `02963c1c`; CLEAN at `5d356f65` after fixing known-funded Legacy target reuse; 97 tests, 13 consensus tests, Chrome QR/camera and Core tracking pass |
 | R-C | PQSB: enumerable derivation, discovery coverage and companion workflow | Preserve v1; vectors; public scan/expansion; no secret import; discovery-only authority | [PQSB PR 4](https://github.com/orangepillz/PQSB/pull/4) rebase-merged `231da9b2`; CLEAN at `6a5c48c7`; transport/freshness/display findings fixed; 134 tests, Core bulk benchmark, Chrome and hosted checks passed |
-| R-Q | Firmware: v2 derivation and replacement-Q discovery | Different UID/fresh journal reproduces identities/scripts from seed/passphrase only; no signing authority from rescan | [PR 6](https://github.com/orangepillz/firmware/pull/6) rebase-merged `8ef1ee39`; final CLEAN review `0135abae`; [recovery policy and acceptance evidence](recovery-v2.md); full replacement recovery, native 52-vector, context/authority/PSBT/UI tests and Q build pass. Independent CLEAN at `8c878e48`; full current-build SegWit/Legacy regtest and offline mainnet flows pass; 29 upstream BIP39 regressions and Q build/RNG checks pass |
+| R-Q | Firmware: v2 derivation and replacement-Q discovery | Different UID/fresh journal reproduces identities/scripts from seed/passphrase only; no signing authority from rescan | [PR 6](https://github.com/orangepillz/firmware/pull/6) rebase-merged `8ef1ee39`; final CLEAN review `0135abae`; [recovery policy and acceptance evidence](recovery.md); full replacement recovery, native 52-vector, context/authority/PSBT/UI tests and Q build pass. Independent CLEAN at `8c878e48`; full current-build SegWit/Legacy regtest and offline mainnet flows pass; 29 upstream BIP39 regressions and Q build/RNG checks pass |
 
 The authoritative specification lives in the PQSB fork under
 `pqai-btc-everything/implementation-app/docs/coldcard-protocol/`; firmware pins C0 `e68db54b65a94b11eb94c6bc03d437000079ed3e` and fixture hashes in `test_derivation.py`. No independent competing format definitions.
@@ -170,7 +171,7 @@ the production signing gates merely by compiling.
   requires this distinction rather than permission to sign from an empty journal.
 - Physical Q search speed and flash/SE durability remain unmeasured. Native engine,
   journal fault models and frozen Q workflows have passed their recorded gates;
-  replacement-device acceptance passed at the exact pair recorded in recovery-v2.md.
+  replacement-device acceptance passed at the exact pair recorded in recovery.md.
   Live v2 Legacy signing also passed at `8c878e48`, including offline mainnet.
   Portable acceptance is merged and the final development artifact is qualified;
   independent review is repeated after each source change.

@@ -22,7 +22,7 @@ PASSPHRASE='TREZOR'
 UID_A=b'recovery-A00'
 UID_B=b'recovery-B00'
 # Fixed published discovery plan; NEVER derive it from A's exports/funding IDs.
-EARLY=dict(format='coldcard-pqsb-discovery-request',version=2,network='regtest',
+EARLY=dict(format='pqsb-discovery-request',version=1,network='regtest',
            construction='segwit-pins',profile=64,account_index='0',role='receive',start='0',count=4)
 LATER=dict(EARLY,start='4',count=4)
 # Sequential totals: 8 + 4 + 3 + 1 = 16 permanent vault records.
@@ -129,7 +129,7 @@ finally:
 ''')
         self.story('Record these 12 secret words');self.q.key('6')
         self.story('Skipping the quiz');self.q.key('\r')
-        self.story('Optional PQSB v2');self.q.key('\r')
+        self.story('Optional PQSB v1');self.q.key('\r')
         try: self.q.pin()
         except BaseException:
             print('Provision diagnostic:',self.q.value('_provision_error'),flush=True)
@@ -165,7 +165,7 @@ assert await seed.set_bip39_passphrase(%r,bypass_tmp=True,summarize_ux=False)
                 self.launch('''
 from pqsb_authority import coordinator
 from pqsb_ux import fresh_pin
-coordinator().prepare_enrollment('regtest',%r,%d,version=2)
+coordinator().prepare_enrollment('regtest',%r,%d,version=1)
 assert await fresh_pin()
 ''' % (construction,profile))
                 self.q.pin();self.done()
@@ -271,7 +271,7 @@ def run(args):
         core_helper_sha256=hashlib.sha256(Path(__file__).with_name('recovery_support.py').read_bytes()).hexdigest(),
         firmware_source_hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((args.firmware/'shared').glob('pqsb*.py'))},
         uid_a=UID_A.hex(),uid_b=UID_B.hex(),seed_fixture_public=True,mnemonic_entry_ui=True,
-        gates={'v1_compatibility':'not-run-here','offline_mainnet_vectors':'not-run-here'})
+        gates={'offline_mainnet_vectors':'not-run-here'})
     evidence.update(git_metadata(args.firmware, 'firmware'))
     evidence.update(git_metadata(args.companion, 'companion'))
     assert UID_A!=UID_B and len(UID_A)==len(UID_B)==12

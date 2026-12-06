@@ -165,9 +165,7 @@ async def _read_request():
 
 def _identity(account):
     version = account.get('derivation_version')
-    recovery = ('\n\nDerivation v1: public metadata required for recovery.' if version == 1 else
-                '\n\nDerivation v2: seed/passphrase-only discovery. Spending requires trusted signing history.'
-                if version == 2 else '')
+    recovery = '\n\nPQSB v1: seed/passphrase-only discovery. Spending requires trusted signing history.'
     return ('Network: %s\nConstruction: %s\nProfile: %d\n\nWallet ID:\n%s' %
             (account['network'], account['construction'], account['profile'], account['wallet_id'])) + recovery
 
@@ -379,7 +377,7 @@ async def _enroll():
         if len(manager.current().state['accounts']) >= journal.MAX_ACCOUNTS:
             raise ValueError('PQSB account capacity reached')
     try:
-        manager.prepare_enrollment(network, construction, profile, version=2)
+        manager.prepare_enrollment(network, construction, profile, version=1)
         if await fresh_pin():
             await ux_show_story('Account committed. Open Accounts to verify its full identity '
                                 'and allocate a public vault.', title='PQSB enrolled')

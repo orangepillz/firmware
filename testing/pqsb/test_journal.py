@@ -58,9 +58,11 @@ class JournalTests(unittest.TestCase):
     def setUp(self):
         J._last_attempt = None
         self.flash = FaultFlash()
-        self.state,self.wid = J.enroll(J.empty(),UID,10,'regtest','segwit-pins',80,b't'*32)
+        base=J.provision(b's'*32,9)
+        initial=J.transition(self.flash,KEY,UID,8,9,base)
+        self.state,self.wid = J.enroll(base,UID,10,'regtest','segwit-pins',80,0,b't'*32,b't'*32)
         self.state,_ = J.allocate(self.state,self.wid,0,2)
-        self.prior = J.transition(self.flash,KEY,UID,9,10,self.state)
+        self.prior = J.transition(self.flash,KEY,UID,9,10,self.state,prior=initial)
 
     def test_compact_intent_is_not_an_alternate_journal(self):
         state=J.authorize(self.state,self.wid,0,0,b'r'*32,b'candidate')
@@ -79,7 +81,7 @@ class JournalTests(unittest.TestCase):
     def test_codec_roundtrip_and_wallet_identity(self):
         self.assertEqual(J.decode(self.prior.image,KEY,UID,10), self.prior.state)
         account = self.state['accounts'][0]
-        expected = hashlib.sha256(b'COLDCARD-PQSB/WALLET\0'+account['context']+account['tag']).digest()
+        expected = hashlib.sha256(b'PQSB/WALLET\0'+account['context']+account['tag']).digest()
         self.assertEqual(self.wid,expected)
         altered = self.prior.state; altered['vaults'][0]['result']=b'fake'
         self.assertEqual(self.prior.state['vaults'][0]['result'],b'')
@@ -131,17 +133,17 @@ class JournalTests(unittest.TestCase):
         with self.assertRaises(J.Locked): J.transition(self.flash,KEY,UID,11,12,self.state,snap)
 
     def test_new_enrollment_only_at_fresh_epoch(self):
-        state,wid = J.enroll(J.empty(),UID,11,'main','legacy',92,b'n'*32)
-        snap = J.transition(self.flash,KEY,UID,10,11,state,None)
-        self.assertNotEqual(wid,self.wid)
-        self.assertEqual(len(snap.state['accounts']),1)
-        with self.assertRaises(J.Locked): J.result(snap,self.wid,0,0)
+        state,wid = J.enroll(J.provision(b's'*32,11),UID,11,'main','legacy',92,0,b'n'*32,b'n'*32)
+        with self.assertRaises(J.Locked):J.transition(self.flash,KEY,UID,10,11,state,None)
+        empty=FaultFlash()
+        with self.assertRaises(J.Locked):J.transition(empty,KEY,UID,10,11,state,None)
+        self.assertTrue(J.is_erased(empty))
 
     def test_current_epoch_divergence_and_stale_rollback(self):
         state = J.authorize(self.state,self.wid,0,0,b'r'*32,b'result')
         snap = J.transition(self.flash,KEY,UID,10,11,state,self.prior)
         other = J.authorize(self.state,self.wid,0,1,b'q'*32,b'alternate')
-        self.flash.slots[0] = J.encode(other,KEY,UID,11)
+        self.flash.slots[1-snap.slot] = J.encode(other,KEY,UID,11)
         with self.assertRaises(J.Locked): J.load(self.flash,KEY,UID,11)
         with self.assertRaises(J.Locked): J.transition(self.flash,KEY,UID,10,11,state,self.prior)
         self.flash.slots = [self.prior.image,b'\xff'*J.SIZE]
@@ -179,10 +181,10 @@ class JournalTests(unittest.TestCase):
         huge=J.authorize(self.state,self.wid,0,0,b'r'*32,b'x'*J.SIZE)
         with self.assertRaises(J.Locked): J.transition(self.flash,KEY,UID,10,11,huge,self.prior)
         self.assertEqual(self.flash.slots[self.prior.slot],self.prior.image)
-        accounts=J.empty()
-        for profile in (64,72,80,87,88,95): accounts,_=J.enroll(accounts,UID,10,'main','segwit-pins',profile,b't'*32)
-        for profile in (92,100): accounts,_=J.enroll(accounts,UID,10,'main','legacy',profile,b't'*32)
-        with self.assertRaises(J.Locked): J.enroll(accounts,UID,10,'main','legacy',108,b't'*32)
+        accounts=J.provision(b's'*32,10)
+        for profile in (64,72,80,87,88,95): accounts,_=J.enroll(accounts,UID,10,'main','segwit-pins',profile,0,b't'*32,b't'*32)
+        for profile in (92,100): accounts,_=J.enroll(accounts,UID,10,'main','legacy',profile,0,b't'*32,b't'*32)
+        with self.assertRaises(J.Locked): J.enroll(accounts,UID,10,'main','legacy',108,0,b't'*32,b't'*32)
 
     def test_mac_valid_noncanonical_order_is_rejected(self):
         image=bytearray(self.prior.image)

@@ -18,6 +18,7 @@ import tempfile
 import time
 
 from q_simulator import QSimulator
+import recovery
 
 
 def run(args):
@@ -128,10 +129,21 @@ pqsb_signer.Signing = trace_signing
             q.key('\x1b')
             return raw
 
+        device=recovery.Device(q,b'flow-v1-A000')
+        device.generate();device.passphrase('TREZOR')
+        target='BTC' if args.network=='main' else 'XRT'
+        if q.value("__import__('chains').current_chain().ctype")!=target:
+            q.choose_menu('Advanced/Tools');q.choose_menu('Danger Zone');q.choose_menu('Testnet Mode')
+            q.wait(lambda:'Bitcoin' in q.menu(),'ordinary network selection')
+            q.choose_menu('Bitcoin' if target=='BTC' else 'Regtest')
+            q.wait(lambda:'Testnet Mode' in q.menu(),'network setting applied')
+            q.key('\x1b');q.key('\x1b')
+            q.wait(lambda:'Ready To Sign' in q.menu(),'normal Bitcoin menu')
+        assert q.value("__import__('chains').current_chain().ctype")==target
         q.choose_menu('PQSB'); story('Enroll account')
         choose('2','PQSB construction')
         choose('1' if args.construction=='segwit-pins' else '2','Classical profile')
-        choose('1','Fresh PIN creates this account')
+        choose('1','next sequential account')
         q.key('\r'); q.pin(); story('Account committed')
         q.key('\r'); story('Enroll account')
         choose('1','PQSB accounts'); choose('1','Allocate receive')

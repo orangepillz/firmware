@@ -30,11 +30,11 @@ class DeviceTests(unittest.TestCase):
     def prepare(self,construction='segwit-pins',network='regtest'):
         self.network,self.construction=network,construction
         profile=64 if construction=='segwit-pins' else 92
-        account=D.account_id(bytes(range(12)),7)
+        account=D.enumerable_account(0)
         self.coords=D.encode_coordinates(network,construction,profile,account,'receive',0)
         self.change=D.encode_coordinates(network,construction,profile,account,'change',0)
         tag=D.wallet_tag(self.root,self.coords)
-        self.state,self.wid=J.enroll(J.empty(),bytes(range(12)),7,network,construction,profile,tag)
+        self.state,self.wid=J.enroll(J.provision(b's'*32,7),bytes(range(12)),7,network,construction,profile,0,tag,tag)
         self.state,_=J.allocate(self.state,self.wid,0,1)
         self.state,_=J.allocate(self.state,self.wid,1,2)
         material=D.derive(self.root,self.coords)
@@ -71,7 +71,7 @@ class DeviceTests(unittest.TestCase):
                     self.assertEqual(Companion.parse(self.psbt.serialize()).serialize(),self.psbt.serialize())
                     reference = Companion.parse(self.psbt.serialize())
                     reference.global_map.pop(P.proprietary(2))
-                    expected = hashlib.sha256(b'COLDCARD-PQSB/REQUEST\0\0\x01'+reference.serialize()).digest()
+                    expected = hashlib.sha256(b'PQSB/REQUEST\0\0\x01'+reference.serialize()).digest()
                     # Binding must stream canonical chunks, without serializing
                     # a second full PSBT into a temporary heap allocation.
                     with patch.object(P.PSBT, 'serialize', side_effect=AssertionError('whole PSBT binding copy')):

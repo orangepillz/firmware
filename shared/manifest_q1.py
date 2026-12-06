@@ -23,7 +23,7 @@ freeze_as_mpy('', [
 	'pqsb_discovery.py',
 	'pqsb_discovery_ux.py',
 	'pqsb_provenance_ux.py',
-	'pqsb_v2_policy.py',
+	'pqsb_policy.py',
 	'scanner.py',
 	'st7788.py',
 	'teleport.py',

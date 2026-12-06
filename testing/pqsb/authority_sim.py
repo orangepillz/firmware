@@ -96,6 +96,9 @@ class Flash:
         self.commits += 1
 
 class Session:
+    tmp_value=None
+    hobbled_mode=False
+    def fetch(self,bypass_tmp=False):return bytearray(b'\x80'+bytes(71))
     is_secondary = False
     def is_successful(self): return True
     def is_deltamode(self): return False
@@ -113,13 +116,14 @@ def key_provider(uid):
     assert len(last_key) == 32
     return last_key
 
-def root_for_active():
+def root_for_active(version=1):
     # Explicit public-only context model. Native derivation and MAC remain real.
     return D.root_from_binary_seed(bytearray(b'A' * 64))
-sys.modules['pqsb_context'] = type('PublicContextModel', (), {'root_for_active': staticmethod(root_for_active)})
+sys.modules['pqsb_context'] = type('PublicContextModel', (), {'root_for_active': staticmethod(root_for_active), 'source_matches_primary':staticmethod(lambda:True), 'primary_source_binding':staticmethod(lambda:bytearray(b's'*32)), '_source_binding':staticmethod(lambda encoded:bytearray(b's'*32))})
 flash = Flash()
 coordinator = A.Coordinator(flash, UID, probe, key_provider)
 session = Session()
+sys.modules['pincodes']=type('Pins',(),{'pa':session})
 
 def login():
     global counter
@@ -133,6 +137,8 @@ def login():
 report('loaded')
 login()
 assert flash.commits == 0
+coordinator._prepare_generated_seed(session.fetch())
+login()
 coordinator.prepare_enrollment('regtest', 'segwit-pins', 80)
 login()
 state = coordinator.current().state
@@ -146,7 +152,7 @@ login()
 report('allocated-16')
 # Maximum result fitting this exact one-account / sixteen-vault state. This is
 # synthetic journal payload, not a claim of transaction consensus validity.
-result_length = J.SIZE - 72 - 2 - 92 - 16 * 78
+result_length = J.SIZE - 72 - 39 - 2 - 124 - 16 * 78
 if requested_result is not None:
     assert 1 <= requested_result <= result_length
     result_length = requested_result

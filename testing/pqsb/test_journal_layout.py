@@ -95,7 +95,7 @@ int main(void) {
 #include "compact.h"
 static uint8_t source[65536], expanded[65536];
 static void header(uint32_t payload) {
- memcpy(source,"PQSBJNL1",8);
+ memcpy(source,"PQSBNEW1",8);
  source[24]=payload>>24; source[25]=payload>>16;
  source[26]=payload>>8; source[27]=payload;
  memset(source+28,0,4);
@@ -108,7 +108,7 @@ int main(void) {
   header(payload);
   assert(pqsb_journal_valid_compact(source,length));
   memset(expanded,255,sizeof(expanded)); memcpy(expanded,source,length);
-  memcpy(expanded+65528,"PQSBOK01",8);
+  memcpy(expanded+65528,"PQSBEND1",8);
   /* Every aligned program unit, including mixed payload/padding boundaries. */
   for (size_t offset=0;offset<65536;offset+=8) {
    uint64_t word;
@@ -124,7 +124,7 @@ int main(void) {
   for (size_t i=28;i<32;++i) {
    source[i]=1; assert(!pqsb_journal_valid_compact(source,length)); source[i]=0;
   }
-  memcpy(source,"PQSBINT1",8); assert(!pqsb_journal_valid_compact(source,length));
+  memcpy(source,"PQSBREQ1",8); assert(!pqsb_journal_valid_compact(source,length));
  }
  header(0); assert(!pqsb_journal_valid_compact(source,64));
  header(1); assert(!pqsb_journal_valid_compact(source,65));

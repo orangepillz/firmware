@@ -18,7 +18,7 @@ with open(bundle) as stream:
         assert hexlify(root).decode()==header['roots'][str(item['version'])]
         material=d.derive(root,unhexlify(item['coords']))
         try:
-            assert material.public_batch()==item['batch']
+            assert material.public_batch(purpose='allocated')==item['batch']
             digest=sha256()
             for row in material.scalars:
                 for scalar in row:digest.update(scalar)
@@ -29,8 +29,8 @@ with open(bundle) as stream:
         assert all(not any(s) for row in material.scalars for s in row)
         assert all(not any(s) for s in material.auxiliary) and not any(material.cosigner)
         count+=1;del material,root,item
-assert count==52
-print('PASS 26 v1 and 26 v2 exact native secret/public vectors')
+assert count==26
+print('PASS 26 sole-v1 exact native secret/public vectors')
 
 class PA:
     def __init__(self,uid):
@@ -61,13 +61,13 @@ def activate(passphrase,source=None):
         pending.close();node.blank()
         for value in (encoded,binary,words,entropy):blank(value)
 
-request=dict(format=disc.FORMAT,version=2,network='regtest',construction='segwit-pins',profile=64,
+request=dict(format=disc.FORMAT,version=1,network='regtest',construction='segwit-pins',profile=64,
              account_index='0',role='receive',start='0',count=2)
 activate('TREZOR');assert c.source_matches_primary()
 source_copy=c.primary_source_binding();assert source_copy==c._active_source
 blank(source_copy);assert any(c._active_source)
-a=list(disc.public_lines(request));root1=c.root_for_active(1);root2=c.root_for_active(2)
-assert root1!=root2;blank(root1);blank(root2)
+a=list(disc.public_lines(request));root1=c.root_for_active(1);root2=c.root_for_active(1)
+assert root1==root2 and root1 is not root2;blank(root1);blank(root2)
 c.clear();pins.pa=PA(b'B'*12);activate('TREZOR')
 b=list(disc.public_lines(request));assert a==b and pins.pa.journal is None
 print('PASS different UID/fresh journal, same BIP39 passphrase, identical public discovery')
@@ -83,7 +83,7 @@ activate('TREZOR');assert c.source_matches_primary()
 temporary=bytearray(72);temporary[0]=0x82
 activate('TREZOR',temporary);assert not c.source_matches_primary()
 assert next(disc.public_batches(request))['wallet_id']!=base['wallet_id']
-activate('TREZOR');saved=(c._active_root,c._active_root_v2,c._active_source)
+activate('TREZOR');saved=(c._active_root,c._active_source)
 c.clear();assert all(not any(x) for x in saved)
 activate('TREZOR')
 print('PASS role/index/account/network/passphrase separation and source provenance distinction')
@@ -93,7 +93,7 @@ for invalid in (raw[:-1]+b',"count":2}',raw[:-1]+b',"co\\u0075nt":2}',b' '*2049,
     try:disc.parse_request(invalid)
     except ValueError:pass
     else:raise AssertionError('malformed discovery JSON accepted')
-for key,value in (('count',65),('count',True),('account_index','01'),('start',str(1<<64)),('version',1),('extra',1)):
+for key,value in (('count',65),('count',True),('account_index','01'),('start',str(1<<64)),('version',2),('extra',1)):
     bad=dict(request);bad[key]=value
     try:disc.validate_request(bad)
     except ValueError:pass

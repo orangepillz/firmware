@@ -15,9 +15,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    if(navigator.mediaDevices){const original=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia=async options=>{const stream=await original(options);window.observedStreams.push(stream);return stream;};}
   });
+  const walletList=page.waitForResponse(r=>r.url().endsWith('/api/watch/wallets'));
   await page.goto(config.url);
+  const initialWallets=await (await walletList).json();
   let result;
   if(config.mode==='import'){
+   if(initialWallets.wallets.length)await page.locator('#add-wallet').click();
+   await page.locator('#setup-connect').click();
    await page.locator('#label').fill(config.label);
    const reply=page.waitForResponse(r=>r.url().endsWith('/api/watch/import')&&r.request().method()==='POST',{timeout:120000});
    await page.locator('#import-qr').click();

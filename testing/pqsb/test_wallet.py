@@ -44,10 +44,10 @@ class WalletTests(unittest.TestCase):
         self.journal_patch = patch.dict(sys.modules, pqsb_journal=self.journal)
         self.journal_patch.start(); self.addCleanup(self.journal_patch.stop)
         uid, epoch = bytes(range(12)), 7
-        account = D.account_id(uid, epoch)
+        account = D.enumerable_account(0)
         coords = D.encode_coordinates('regtest', 'segwit-pins', 64, account, 'receive', 0)
-        state, self.wid = self.journal.enroll(self.journal.empty(), uid, epoch, 'regtest', 'segwit-pins', 64,
-                                            D.wallet_tag(self.master, coords))
+        state, self.wid = self.journal.enroll(self.journal.provision(bytes(32),epoch), uid, epoch, 'regtest', 'segwit-pins', 64,
+                                            0,D.wallet_tag(self.master, coords),D.wallet_tag(self.master, coords))
         class Manager:
             pending = None
             busy = False
@@ -58,8 +58,9 @@ class WalletTests(unittest.TestCase):
                 assert inner.pending is not None
                 inner.state, inner.pending = inner.pending, None
         self.manager = Manager()
-        self.manager_patch = patch.dict(sys.modules, pqsb_authority=types.SimpleNamespace(coordinator=lambda: self.manager))
+        self.manager_patch = patch.dict(sys.modules, pqsb_authority=types.SimpleNamespace(coordinator=lambda: self.manager,require_provenance=lambda state:None))
         self.manager_patch.start(); self.addCleanup(self.manager_patch.stop)
+        self.policy_patch=patch.dict(sys.modules,pqsb_policy=module('pqsb_policy'));self.policy_patch.start();self.addCleanup(self.policy_patch.stop)
         self.wallet = module('pqsb_wallet')
         self.addCleanup(lambda: D.blank_object(self.master))
 
@@ -109,13 +110,12 @@ class WalletTests(unittest.TestCase):
         from qsb2.coldcard.public import parse_public, encode_public
         for expected in P:
             with self.subTest(network=expected['network'], profile=expected['profile']):
-                self.manager.state, wid = self.journal.enroll(self.journal.empty(), bytes(range(12)), 7,
-                    expected['network'], expected['construction'], expected['profile'], bytes.fromhex(expected['wallet_tag']))
+                self.manager.state, wid = self.journal.enroll(self.journal.provision(bytes(32),7), bytes(range(12)), 7,
+                    expected['network'], expected['construction'], expected['profile'], 0,bytes.fromhex(expected['wallet_tag']),bytes.fromhex(expected['wallet_tag']))
                 self.wallet.prepare_allocate(wid, 'receive', 1)
                 self.manager.commit()
                 # A spent vault may still re-export its public funding batch,
                 # but its committed spend-enabling result must not leak here.
-                self.manager.state['vaults'][0].update(state=1, request_hash=bytes([1])*32, result=b'NO_SPEND_RESULT_EXPORT')
                 batch = self.wallet.export_batch(wid, 'receive', [0])
                 self.assertEqual(batch, expected)
                 self.assertEqual(parse_public(encode_public(batch)), expected)
@@ -184,8 +184,8 @@ sys.modules['pqsb_context'] = type('Context', (), {'root_for_active': staticmeth
 import pqsb_derive as d
 import pqsb_journal as j
 uid, epoch = bytes(range(12)), 7
-coords = d.encode_coordinates('regtest', 'segwit-pins', 64, d.account_id(uid, epoch), 'receive', 0)
-state, wid = j.enroll(j.empty(), uid, epoch, 'regtest', 'segwit-pins', 64, d.wallet_tag(root, coords))
+coords = d.encode_coordinates('regtest', 'segwit-pins', 64, d.enumerable_account(0), 'receive', 0)
+state, wid = j.enroll(j.provision(bytes(32),epoch), uid, epoch, 'regtest', 'segwit-pins', 64, 0,d.wallet_tag(root, coords),d.wallet_tag(root, coords))
 class Manager:
     pending = None
     busy = False
@@ -194,7 +194,7 @@ class Manager:
     def prepare_state(self, candidate):
         self.pending = candidate
 manager = Manager()
-sys.modules['pqsb_authority'] = type('Authority', (), {'coordinator': staticmethod(lambda: manager)})
+sys.modules['pqsb_authority'] = type('Authority', (), {'coordinator': staticmethod(lambda: manager),'require_provenance':staticmethod(lambda state: None)})
 import pqsb_wallet as wallet
 assert wallet.prepare_allocate(wid, 'receive', 1) == [0]
 try:
@@ -213,30 +213,30 @@ blank(root)
 print('PASS: native wallet facade allocation gate/public batch/read-only repeat/context isolation')
 """
 
-class V2(unittest.TestCase):
+class PurposeTests(unittest.TestCase):
     def setUp(self):
         WalletTests.setUp(self)
-        self.master=D.root_from_binary_seed(bytes.fromhex(V['binary_seed_hex']),version=2)
+        self.master=D.root_from_binary_seed(bytes.fromhex(V['binary_seed_hex']),version=1)
         def active(version=1):
-            self.assertEqual(version,2)
+            self.assertEqual(version,1)
             value=bytearray(self.master);self.roots.append(value);return value
         self.context=types.SimpleNamespace(root_for_active=active)
         self.patch=patch.dict(sys.modules,pqsb_context=self.context);self.patch.start();self.addCleanup(self.patch.stop)
         def require(state):
             if 'provenance' not in state:raise ValueError('no provenance')
-        sys.modules['pqsb_authority'].require_v2=require
-        policy=module('pqsb_v2_policy')
-        self.policy_patch=patch.dict(sys.modules,pqsb_v2_policy=policy);self.policy_patch.start();self.addCleanup(self.policy_patch.stop)
-        coords=D.encode_coordinates('regtest','segwit-pins',64,bytes(32),'receive',0,version=2)
+        sys.modules['pqsb_authority'].require_provenance=require
+        policy=module('pqsb_policy')
+        self.policy_patch=patch.dict(sys.modules,pqsb_policy=policy);self.policy_patch.start();self.addCleanup(self.policy_patch.stop)
+        coords=D.encode_coordinates('regtest','segwit-pins',64,bytes(32),'receive',0,version=1)
         tag=D.wallet_tag(self.master,coords)
-        self.manager.state,self.wid=self.journal.enroll_v2(self.journal.provision(bytes(32),7),bytes(range(12)),7,'regtest','segwit-pins',64,0,tag,tag)
+        self.manager.state,self.wid=self.journal.enroll(self.journal.provision(bytes(32),7),bytes(range(12)),7,'regtest','segwit-pins',64,0,tag,tag)
         self.wallet=module('pqsb_wallet')
     def test_public_purpose_and_version_match_companion(self):
         from qsb2.coldcard.public import parse_public,encode_public
-        self.assertEqual(self.wallet.accounts()[0]['derivation_version'],2)
+        self.assertEqual(self.wallet.accounts()[0]['derivation_version'],1)
         self.assertEqual(self.wallet.prepare_allocate(self.wid,'receive'),[0]);self.manager.commit()
         batch=self.wallet.export_batch(self.wid,'receive',[0])
-        self.assertEqual((batch['version'],batch['purpose']),(2,'allocated'))
+        self.assertEqual((batch['version'],batch['purpose']),(1,'allocated'))
         self.assertEqual(parse_public(encode_public(batch)),batch)
         self.assertTrue(all(not any(r) for r in self.roots))
     def test_spent_or_missing_provenance_never_exports_allocated(self):
@@ -257,7 +257,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     app, V, P = vectors.fixtures(args.companion)
     D = vectors.load_firmware(app)
-    result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite([unittest.defaultTestLoader.loadTestsFromTestCase(WalletTests), unittest.defaultTestLoader.loadTestsFromTestCase(V2)]))
+    result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite([unittest.defaultTestLoader.loadTestsFromTestCase(WalletTests), unittest.defaultTestLoader.loadTestsFromTestCase(PurposeTests)]))
     if not result.wasSuccessful():
         raise SystemExit(1)
     if args.simulator:

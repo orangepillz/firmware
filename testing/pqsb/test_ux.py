@@ -18,12 +18,11 @@ SHARED = Path(__file__).resolve().parents[2] / 'shared'
 
 
 class UXTests(unittest.TestCase):
-    def test_recovery_labels_distinguish_legacy_metadata_and_v2_discovery(self):
-        account=dict(network='regtest',construction='segwit-pins',profile=64,wallet_id='public-id')
-        self.assertIn('v1: public metadata required for recovery',self.ui._identity(dict(account,derivation_version=1)))
-        self.assertIn('seed/passphrase-only discovery',self.ui._identity(dict(account,derivation_version=2)))
-        self.assertIn('Spending requires trusted signing history',self.ui._identity(dict(account,derivation_version=2)))
-
+    def test_recovery_label_explains_discovery_and_authority(self):
+        account=dict(network='regtest',construction='segwit-pins',profile=64,wallet_id='public-id',derivation_version=1)
+        text=self.ui._identity(account)
+        self.assertIn('seed/passphrase-only discovery',text)
+        self.assertIn('trusted signing history',text)
 
     def test_discovery_reachable_without_signing_authority(self):
         self.manager.normal=False
@@ -42,7 +41,7 @@ class UXTests(unittest.TestCase):
         self.assertNotIn('current',self.events)
 
 
-    def test_new_enrollment_always_selects_v2(self):
+    def test_new_enrollment_selects_protocol(self):
         choices=iter([0,0])
         async def choose(*args):return next(choices)
         async def yes(*args):return True
@@ -53,7 +52,7 @@ class UXTests(unittest.TestCase):
         with patch.dict(sys.modules,pqsb_derive=types.SimpleNamespace(CONSTRUCTIONS=('segwit-pins','legacy'),SEGWIT={64:None}),
                 pqsb_journal=types.SimpleNamespace(is_erased=lambda b:True)):
             self.run_async(self.ui._enroll())
-        self.assertEqual(calls,[(('regtest','segwit-pins',64),{'version':2})])
+        self.assertEqual(calls,[(('regtest','segwit-pins',64),{'version':1})])
 
 
     def test_large_bare_script_fingerprint_avoids_address_renderer(self):

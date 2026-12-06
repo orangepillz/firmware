@@ -254,7 +254,7 @@ class CryptoTests(unittest.TestCase):
                     self.assertEqual(C.arrangements(n,k,entries,tags,cutoff)>cutoff,ref.arrangements(n,h,k,entries,tags)>cutoff)
         with self.assertRaises(ValueError): C.pin_selection(79,4,[True,2])
 
-    def test_full_profile_v2_completion_matches_oracle_and_consensus(self):
+    def test_full_profile_completion_matches_native_fixture_and_consensus(self):
         fixture = json.loads(Path(__file__).with_name('crypto-v1-spends.json').read_text())
         self.assertEqual(fixture['companion_commit'],vectors.PIN)
         self.assertEqual(len(fixture['cases']),2)
@@ -262,9 +262,10 @@ class CryptoTests(unittest.TestCase):
             with self.subTest(construction=case['construction']):
                 material = D.derive(ROOT,bytes.fromhex(case['coordinates']))
                 try:
+                    tx=load('pqsb_psbt').parse_unsigned(bytes.fromhex(case['transaction']))
                     claim = copy.deepcopy(case['claim'])
                     claim['digests'] = [tuple(bytes.fromhex(d) for d in pair) for pair in claim['digests']]
-                    completed = C.complete(material,transaction(),case['amount'],claim)
+                    completed = C.complete(material,tx,case['amount'],claim)
                     self.assertEqual(completed['raw'].hex(),case['reference_raw'])
                     self.assertEqual(S.build(material).script.hex(),case['reference_script'])
                     if CONSENSUS:
@@ -275,13 +276,13 @@ class CryptoTests(unittest.TestCase):
                         self.consensus(script,case['amount'],bad,False)
                     changed = copy.deepcopy(claim)
                     changed['digests'][0] = (bytes(32),changed['digests'][0][1])
-                    with self.assertRaises(ValueError): C.complete(material,transaction(),case['amount'],changed)
+                    with self.assertRaises(ValueError): C.complete(material,tx,case['amount'],changed)
                     changed = copy.deepcopy(claim)
                     entry,sign = changed['picks'][0]; changed['picks'][0] = (entry,-sign)
-                    with self.assertRaises(ValueError): C.complete(material,transaction(),case['amount'],changed)
+                    with self.assertRaises(ValueError): C.complete(material,tx,case['amount'],changed)
                     if case['construction']=='legacy':
                         changed = copy.deepcopy(claim); changed['subsets'][1][0] = changed['subsets'][0][0]
-                        with self.assertRaises(ValueError): C.complete(material,transaction(),case['amount'],changed)
+                        with self.assertRaises(ValueError): C.complete(material,tx,case['amount'],changed)
                 finally:
                     material.close()
 
@@ -375,7 +376,7 @@ if __name__ == '__main__':
                                      native_script_hash=hashlib.sha256(native['script']).hexdigest())
                             for case in cases:
                                 if case['coordinates']==vector['coordinates_hex']:
-                                    row['case']={k:case[k] for k in ('claim','reference_raw')}
+                                    row['case']={k:case[k] for k in ('claim','reference_raw','transaction')}
                             stream.write(json.dumps(row)+'\n')
                         finally:
                             material.close()

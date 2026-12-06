@@ -4,7 +4,7 @@ async def before_discovery(request):
     from ux import ux_show_story
     from pqsb_authority import coordinator
     if await ux_show_story('DISCOVERY ONLY\n\nA fresh primary PIN login is required. If this '
-            'device has trusted v2 authority, all future v2 enrollment/allocation will be '
+            'device has trusted authority, all future enrollment/allocation will be '
             'permanently frozen before public discovery. Existing trusted spend records remain. '
             'Missing history does not become spending authority. Cancel exports nothing.',
             title='PQSB discovery barrier') != 'y':

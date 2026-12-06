@@ -6,7 +6,7 @@
 #include <string.h>
 /* Structural transport validation only; authentication remains in Python. */
 static inline bool pqsb_journal_valid_compact(const uint8_t *sealed, size_t length) {
-    if (length < 66 || length > 65528 || memcmp(sealed, "PQSBJNL1", 8)) {
+    if (length < 66 || length > 65528 || memcmp(sealed, "PQSBNEW1", 8)) {
         return false;
     }
     uint32_t payload = ((uint32_t)sealed[24] << 24) | ((uint32_t)sealed[25] << 16)
@@ -19,7 +19,7 @@ static inline bool pqsb_journal_valid_compact(const uint8_t *sealed, size_t leng
 static inline uint8_t pqsb_journal_expected(const uint8_t *source, size_t length, size_t offset) {
     if (!source) return 0xff;
     if (offset < length) return source[offset];
-    if (offset >= 65528) return ((const uint8_t *)"PQSBOK01")[offset - 65528];
+    if (offset >= 65528) return ((const uint8_t *)"PQSBEND1")[offset - 65528];
     return 0xff;
 }
 #endif

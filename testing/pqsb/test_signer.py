@@ -83,9 +83,9 @@ class SignerTests(unittest.TestCase):
         self.network = 'XRT'
         self.session = Session()
         self.flash = Flash()
-        def active():
+        def active(version=1):
             value = bytearray(self.root); self.roots.append(value); return value
-        self.context = types.SimpleNamespace(root_for_active=active,generation=lambda:self.generation)
+        self.context = types.SimpleNamespace(root_for_active=active,generation=lambda:self.generation,source_matches_primary=lambda:True,primary_source_binding=lambda:bytearray(b's'*32))
         self.patch = patch.dict(sys.modules,ngu=D.ngu,ubinascii=__import__('binascii'),
             stash=types.SimpleNamespace(blank_object=D.blank_object),pqsb_derive=D,pqsb_script=S,
             pqsb_journal=J,pqsb_psbt=P,pqsb_crypto=C,pqsb_context=self.context,
@@ -99,7 +99,7 @@ class SignerTests(unittest.TestCase):
         self.extra.start(); self.addCleanup(self.extra.stop)
         wallet = load('pqsb_wallet')
         self.wallet_patch = patch.dict(sys.modules,pqsb_wallet=wallet,
-                                       pqsb_v2_policy=load('pqsb_v2_policy'))
+                                       pqsb_policy=load('pqsb_policy'))
         self.wallet_patch.start(); self.addCleanup(self.wallet_patch.stop)
         self.signer = load('pqsb_signer')
         self.addCleanup(self.signer.cancel_active)
@@ -114,7 +114,7 @@ class SignerTests(unittest.TestCase):
         self.fixture.prepare()
         # Fixture bootstrap represents an already authenticated, enrolled and
         # allocated journal at epoch7. Every subsequent transition is real code.
-        J.transition(self.flash,b'k'*32,bytes(range(12)),0,7,self.fixture.state)
+        self.flash.slots[0] = J.encode(self.fixture.state,b'k'*32,bytes(range(12)),7)
         self.manager.normal = True
         self.raw = self.fixture.psbt.serialize()
         self.addCleanup(lambda:D.blank_object(self.root))

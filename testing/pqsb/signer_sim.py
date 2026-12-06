@@ -27,9 +27,10 @@ import pqsb_context as context
 UID=bytes(range(12))
 BINARY=unhexlify('c55257c360c07c72029aebc1b53c05ed0362ada38ead3e3e9efa3708e53495531f09a6987599d18264c1e1c92f2cf141630c7a3c4ab7c81b2f001698e7463b04')
 root=D.root_from_binary_seed(BINARY)
-context.root_for_active=lambda: bytearray(root)
+context.root_for_active=lambda version=1: bytearray(root)
 sys.modules['chains']=type('ChainModel',(),{'current_chain':staticmethod(lambda:type('Regtest',(),{'ctype':'XRT'}))})
 class Session:
+    tmp_value=None
     hobbled_mode=False
     is_secondary=False
     def is_successful(self):return True
@@ -54,12 +55,16 @@ class Flash:
             for _,chunk in J._physical_chunks(sealed):stream.write(chunk)
 flash=Flash();epoch=7
 profile=64 if construction=='segwit-pins' else 92
-coords=D.encode_coordinates('regtest',construction,profile,D.account_id(UID,7),'receive',0)
-change=D.encode_coordinates('regtest',construction,profile,D.account_id(UID,7),'change',0)
-state,wid=J.enroll(J.empty(),UID,7,'regtest',construction,profile,D.wallet_tag(root,coords))
+coords=D.encode_coordinates('regtest',construction,profile,D.enumerable_account(0),'receive',0)
+change=D.encode_coordinates('regtest',construction,profile,D.enumerable_account(0),'change',0)
+context.source_matches_primary=lambda:True
+context.primary_source_binding=lambda:bytearray(b's'*32)
+tag=D.wallet_tag(root,coords)
+state,wid=J.enroll(J.provision(b's'*32,6),UID,7,'regtest',construction,profile,0,tag,tag)
 state,_=J.allocate(state,wid,0,1)
 state,_=J.allocate(state,wid,1,1)
-J.transition(flash,b'k'*32,UID,6,7,state)
+# Public fixture bootstrap models previously authenticated provenance/enrollment.
+flash.commit(0,J.encode(state,b'k'*32,UID,7))
 manager=A.Coordinator(flash,UID,lambda:(epoch,epoch,False),lambda uid:bytearray(b'k'*32))
 manager.normal=True;manager.reason=None
 A._instance=manager
