@@ -40,6 +40,9 @@ class Session:
     delta = False
     flags = (0, 0)
     success = True
+    tmp_value = None
+    hobbled_mode = False
+    def fetch(self,bypass_tmp=False):return bytearray(b'\x80'+bytes(71))
     def is_successful(self): return self.success
     def is_deltamode(self): return self.delta
     def get_tc_values(self): return self.flags
@@ -53,7 +56,7 @@ class AuthorityTests(unittest.TestCase):
         self.keys = []
         self.session = Session()
         self.c = A.Coordinator(self.flash, UID, self.probe, self.key)
-        self.context = patch.dict(sys.modules, pqsb_context=types.SimpleNamespace(root_for_active=lambda: bytearray(ACTIVE)))
+        self.context = patch.dict(sys.modules, pincodes=types.SimpleNamespace(pa=self.session),pqsb_context=types.SimpleNamespace(root_for_active=lambda version=1: bytearray(ACTIVE),source_matches_primary=lambda:True,primary_source_binding=lambda:bytearray(b's'*32),_source_binding=lambda encoded:bytearray(b's'*32)))
         self.context.start(); self.addCleanup(self.context.stop)
     def probe(self): return self.counter, self.epoch, self.is_blank
     def key(self, uid):
@@ -68,6 +71,7 @@ class AuthorityTests(unittest.TestCase):
         self.login()
         self.assertTrue(self.c.normal)
         self.assertEqual(self.flash.commits, 0)
+        self.c._prepare_generated_seed(self.session.fetch());self.login()
         self.c.prepare_enrollment('regtest', 'segwit-pins', 80)
         self.login()
         current = self.c.current()
@@ -138,17 +142,17 @@ class AuthorityTests(unittest.TestCase):
         self.c.prepare_state(state)
         token = self.c.before()
         self.counter += 32; self.epoch = self.counter
-        with patch.dict(sys.modules, pqsb_context=types.SimpleNamespace(root_for_active=lambda: bytearray(b'b'*64))):
+        with patch.dict(sys.modules, pqsb_context=types.SimpleNamespace(root_for_active=lambda version=1: bytearray(b'b'*64),source_matches_primary=lambda:True,primary_source_binding=lambda:bytearray(b's'*32))):
             self.c.after(token, self.session, True)
         self.assertFalse(self.c.normal)
-        self.assertEqual(self.flash.commits, 1)
+        self.assertEqual(self.flash.commits, 2)
         # Separate run: persistent seed replacement never carries prior authority.
         self.setUp(); self.enroll()
         token = self.c.before(replacing_seed=True)
         self.counter += 32; self.epoch = self.counter
         self.c.after(token, self.session, True)
         self.assertFalse(self.c.normal)
-        self.assertEqual(self.flash.commits, 1)
+        self.assertEqual(self.flash.commits, 2)
     def test_cancel_and_failed_pin_do_not_commit_pending_disclosure(self):
         prior, wid = self.enroll()
         state, _ = J.allocate(prior.state, wid, 0)

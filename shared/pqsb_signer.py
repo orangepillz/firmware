@@ -14,7 +14,7 @@ import pqsb_journal as journal
 import pqsb_derive as derive
 import pqsb_psbt as wire
 import pqsb_crypto as crypto
-import pqsb_v2_policy as version_policy
+import pqsb_policy as version_policy
 from pqsb_wallet import _account, _wid
 
 _active = None

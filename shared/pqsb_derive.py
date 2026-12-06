@@ -1,4 +1,4 @@
-# Independently authored COLDCARD PQSB derivation v1/v2.
+# Independently authored COLDCARD PQSB derivation v1.
 """Sensitive derivation only; no signing authority or seed-export interface.
 
 Callers own/wipe the binary seed and root. Material.close() wipes owned buffers.
@@ -49,7 +49,7 @@ def _buffer(value, size):
 
 
 def _version(version):
-    if type(version) is not int or version not in (1, 2):
+    if type(version) is not int or version != 1:
         raise ValueError('unsupported derivation version')
     return version
 
@@ -61,8 +61,8 @@ def enumerable_account(index):
 def encode_coordinates(network, construction, profile, account, role, index, version=1):
     _buffer(account, 32)
     _version(version)
-    if version == 2 and account[:28] != bytes(28):
-        raise ValueError('noncanonical v2 account index')
+    if account[:28] != bytes(28):
+        raise ValueError('noncanonical account index')
     if network not in NETWORKS or construction not in CONSTRUCTIONS or role not in ROLES:
         raise ValueError('unsupported coordinate')
     profiles = SEGWIT if construction == 'segwit-pins' else LEGACY
@@ -97,18 +97,13 @@ def _hmac(key, message):
 
 def root_from_binary_seed(seed64, version=1):
     _buffer(seed64, 64)
-    return _hmac(seed64, b'COLDCARD-PQSB/ROOT\x00' + _uint(_version(version), 2))
-
-
-def account_id(uid12, epoch):
-    _buffer(uid12, 12)
-    return ngu.hash.sha256s(b'COLDCARD-PQSB/ACCOUNT\x00\x00\x01' + bytes(uid12) + _uint(epoch, 4))
+    return _hmac(seed64, b'PQSB/ROOT\x00' + _uint(_version(version), 2))
 
 
 def wallet_tag(root, coords47):
     _buffer(root, 64)
     _coordinates(coords47)
-    digest = _hmac(root, b'COLDCARD-PQSB/WALLET-TAG\x00' + bytes(coords47[:38]))
+    digest = _hmac(root, b'PQSB/WALLET-TAG\x00' + bytes(coords47[:38]))
     try:
         return bytes(memoryview(digest)[:32])
     finally:
@@ -118,7 +113,7 @@ def wallet_tag(root, coords47):
 class _Stream:
     def __init__(self, root, coords, purpose, vector=0, item=0):
         self.root = root
-        self.prefix = (b'COLDCARD-PQSB/STREAM\x00' + coords + bytes((len(purpose),))
+        self.prefix = (b'PQSB/STREAM\x00' + coords + bytes((len(purpose),))
                        + purpose + _uint(vector, 4) + _uint(item, 4))
         self.block = bytearray(64)
         self.position = 64
@@ -325,18 +320,15 @@ class Material:
 
     def public_batch(self, purpose=None):
         network, construction, profile, account, role, index = _coordinates(self.coordinates)
-        identity = ngu.hash.sha256s(b'COLDCARD-PQSB/WALLET\x00' + self.coordinates[:38] + self.tag)
+        identity = ngu.hash.sha256s(b'PQSB/WALLET\x00' + self.coordinates[:38] + self.tag)
         version = int.from_bytes(self.coordinates[:2], 'big')
-        result = dict(format='coldcard-pqsb-public', version=version, derivation_version=version,
+        result = dict(format='pqsb-public', version=version, derivation_version=version,
                     network=network, construction=construction, profile=profile,
                     account=hexlify(account).decode(), wallet_tag=hexlify(self.tag).decode(),
                     wallet_id=hexlify(identity).decode(), vaults=[self.public_vault()])
-        if version == 2:
-            if purpose is None: purpose = 'discovery'
-            if purpose not in ('discovery','allocated'): raise ValueError('invalid public purpose')
-            result['purpose'] = purpose
-        elif purpose is not None:
-            raise ValueError('v1 has no purpose field')
+        if purpose is None: purpose = 'discovery'
+        if purpose not in ('discovery','allocated'): raise ValueError('invalid public purpose')
+        result['purpose'] = purpose
         return result
 
 

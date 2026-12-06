@@ -72,7 +72,7 @@ future v2 enrollment/allocation. Replacement discovery consumes a fresh normal
 PIN epoch but creates no signing journal or provenance. Missing/stale history,
 wrong PIN, restricted/trick/secondary contexts and context changes must not grant
 signing permission. Chain unspent status cannot prove a prior signature was
-never privately disclosed. See [recovery-v2.md](recovery-v2.md),
+never privately disclosed. See [recovery.md](recovery.md),
 [authority.md](authority.md) and [engine.md](engine.md).
 
 A complete ordinary-range public sweep contains 3,328 vaults per network:

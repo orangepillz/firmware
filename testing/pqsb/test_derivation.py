@@ -18,9 +18,9 @@ import types
 import unittest
 from unittest.mock import patch
 
-PIN = 'e68db54b65a94b11eb94c6bc03d437000079ed3e'
-HASHES = {'derivation-v1-vectors.json': '273d5e7765c303d3ac5e9e334d32ea93950f552906e7377ff5d9c69b1c353d03',
-          'public-v1-vectors.json': 'dde35f0a8a3016645623158a8f73ef4d4830873bf0ac433b4d1811ce5724e20f'}
+# Sole-v1 protocol fixture bytes at the reviewed companion merge.
+PIN = '9c1ce3377684ed201f8484942a4f521a90852c14'
+HASHES = {'derivation-v1-vectors.json': 'd726382fa5e774ec890214d8ca78c089255b5984b4f1c054483844a605c4c8e7', 'public-v1-vectors.json': '21644539a438bea3cf88c2ebda57a45f57bcb53ba354747961f7a451c1248cdd'}
 FIRMWARE = Path(__file__).resolve().parents[2]
 
 
@@ -34,7 +34,7 @@ def fixtures(companion):
         pinned = subprocess.check_output(['git', '-C', str(base), 'show', PIN + ':' + rel])
         current = (app / 'tests' / 'coldcard' / name).read_bytes()
         if hashlib.sha256(pinned).hexdigest() != digest or current != pinned:
-            raise ValueError('companion fixture does not match pinned C0: ' + name)
+            raise ValueError('companion fixture does not match pinned protocol: ' + name)
         result.append(json.loads(current))
     return app, result[0], result[1]
 
@@ -89,7 +89,7 @@ class DerivationTests(unittest.TestCase):
                     self.assertEqual([[x.hex() for x in row] for row in material.scalars], vector['scalars'])
                     self.assertEqual([x.hex() for x in material.auxiliary], vector['auxiliary'])
                     self.assertEqual(material.cosigner.hex(), vector['cosigner'])
-                    batch = material.public_batch()
+                    batch = material.public_batch(purpose='allocated')
                     self.assertEqual(batch, public)
                     self.assertEqual(reconstruct_public(parse_public(encode_public(batch)))[0]['script'], vector['script_hex'])
                 finally:
@@ -98,12 +98,12 @@ class DerivationTests(unittest.TestCase):
                 self.assertTrue(all(not any(x) for x in material.auxiliary))
                 self.assertFalse(any(material.cosigner))
                 with self.assertRaises(ValueError):
-                    material.public_batch()
+                    material.public_batch(purpose='allocated')
         D.blank_object(root)
         self.assertFalse(any(root))
 
     def test_boundaries_domains_sha1_der_and_rejection(self):
-        account = D.account_id(bytes(range(12)), 7)
+        account = D.enumerable_account(0)
         self.assertEqual(account.hex(), V['vectors'][0]['account'])
         root = D.root_from_binary_seed(bytes.fromhex(V['binary_seed_hex']))
         receive = D.encode_coordinates('regtest', 'segwit-pins', 64, account, 'receive', 0)
@@ -122,7 +122,7 @@ class DerivationTests(unittest.TestCase):
                 D.root_from_binary_seed(seed)
         for epoch in (-1, 1 << 32, True):
             with self.assertRaises(ValueError):
-                D.account_id(bytes(12), epoch)
+                D.enumerable_account(epoch)
         bad = bytearray(receive); bad[0] = 1
         with self.assertRaises(ValueError):
             D.derive(root, bad)

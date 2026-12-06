@@ -68,10 +68,10 @@ class ProvenanceTests(unittest.TestCase):
         self.J=load('pqsb_journal',SHARED/'pqsb_journal.py');self.J._last_attempt=None
         self.A=load('pqsb_authority',SHARED/'pqsb_authority.py')
         self.discovery=load('pqsb_discovery',DEPENDENCY/'pqsb_discovery.py')
-        self.P=load('pqsb_v2_policy',SHARED/'pqsb_v2_policy.py')
+        self.P=load('pqsb_policy',SHARED/'pqsb_policy.py')
         self.c=self.A.Coordinator(self.flash,UID,self.probe,lambda uid:bytearray(KEY))
         self.A._instance=self.c
-        self.request=dict(format='coldcard-pqsb-discovery-request',version=2,network='regtest',
+        self.request=dict(format='pqsb-discovery-request',version=1,network='regtest',
             construction='segwit-pins',profile=64,account_index='0',role='receive',start='0',count=2)
         self.addCleanup(self.C.clear)
     def probe(self):return self.counter,self.epoch,self.blank
@@ -85,9 +85,9 @@ class ProvenanceTests(unittest.TestCase):
         self.login();self.c._prepare_generated_seed(self.pa.primary);self.login()
         self.assertTrue(self.c.normal);return self.c.current().state
     def enroll(self,profile=64):
-        index=self.c.prepare_enrollment('regtest','segwit-pins',profile,version=2)
+        index=self.c.prepare_enrollment('regtest','segwit-pins',profile,version=1)
         self.login();state=self.c.current().state
-        root=self.C.root_for_active(version=2)
+        root=self.C.root_for_active(version=1)
         try:
             matches=[a for a in state['accounts'] if a['context'][4:6]==profile.to_bytes(2,'big')
                 and int.from_bytes(a['context'][6:],'big')==index
@@ -119,24 +119,13 @@ class ProvenanceTests(unittest.TestCase):
         state=self.provision()
         self.assertIn('provenance',state)
 
-    def test_v1_codec_unchanged_and_v1_carry_unchanged(self):
-        state,wid=self.J.enroll(self.J.empty(),UID,10,'regtest','segwit-pins',64,b't'*32)
-        state,_=self.J.allocate(state,wid,0,2)
-        # Recorded from the unchanged F5 v1 codec at b91f5005 for this exact
-        # public fixture, including the complete 65536-byte padded image.
-        self.assertEqual(hashlib.sha256(self.J.encode(state,KEY,UID,10)).hexdigest(),
-                         'a4bb14165c722f72726e27282227a3fc8e0be2f69a3e47370d9b52aaaef1bb8b')
-        self.login();self.c.prepare_enrollment('regtest','segwit-pins',64);self.login()
-        before=self.c.current().state;grant=self.discovery_grant();grant.start(self.request);grant.close()
-        self.assertEqual(self.c.current().state,before);self.assertNotIn('provenance',before)
-
-    def test_imported_or_replacement_seed_has_no_v2_authority(self):
+    def test_imported_or_replacement_seed_has_no_authority(self):
         self.login()
-        with self.assertRaises(ValueError):self.c.prepare_enrollment('regtest','segwit-pins',64,version=2)
+        with self.assertRaises(ValueError):self.c.prepare_enrollment('regtest','segwit-pins',64,version=1)
         self.assertEqual(self.flash.commits,0)
         grant=self.discovery_grant();grant.start(self.request);grant.check(self.request);grant.close()
         self.assertEqual(self.flash.commits,0);self.assertFalse(self.c.normal)
-        with self.assertRaises(ValueError):self.P.signing_root(self.J.empty(),bytes.fromhex('0002')+bytes(45))
+        with self.assertRaises(ValueError):self.P.signing_root(self.J.empty(),bytes.fromhex('0001')+bytes(45))
 
     def test_provision_cancel_wrong_pin_reboot_and_restricted_sessions(self):
         for mode in ('cancel','wrong','reboot','delta','secondary','trick','policy','temporary'):
@@ -209,27 +198,26 @@ class ProvenanceTests(unittest.TestCase):
         grant=self.discovery_grant();grant.start(self.request);grant.close()
         state=self.c.current().state;self.assertTrue(state['provenance']['allocation_frozen'])
         with self.assertRaises(ValueError):self.J.allocate(state,wid,0)
-        with self.assertRaises(ValueError):self.c.prepare_enrollment('regtest','segwit-pins',64,version=2)
+        with self.assertRaises(ValueError):self.c.prepare_enrollment('regtest','segwit-pins',64,version=1)
         self.assertEqual(self.J.result(self.c.current(),wid,0,0),b'PUBLIC MODEL FINAL PSBT')
         prior=self.c.current();candidate=prior.state;candidate['provenance']['allocation_frozen']=False
         with self.assertRaises(ValueError):self.J.transition(self.flash,KEY,UID,self.epoch,self.epoch+1,candidate,prior=prior)
         self.setUp();self.provision();wid=self.enroll();self.allocate(wid,16)
         with self.assertRaises(ValueError):self.J.allocate(self.c.current().state,wid,0)
 
-    def test_v1_namespace_still_allocates_after_v2_discovery_freeze(self):
-        self.provision();self.enroll();grant=self.discovery_grant();grant.start(self.request);grant.close()
-        self.c.prepare_enrollment('regtest','segwit-pins',64,version=1);self.login()
-        a=next(a for a in self.c.current().state['accounts'] if a['context'][:2]==b'\x00\x01')
-        wid=self.J.wallet_id(a);self.allocate(wid)
+    def test_discovery_freeze_blocks_every_enrollment_namespace(self):
+        self.provision();wid=self.enroll();grant=self.discovery_grant();grant.start(self.request);grant.close()
+        for version in (1,2):
+            with self.assertRaises(ValueError):self.c.prepare_enrollment('regtest','segwit-pins',64,version=version)
+        with self.assertRaises(ValueError):self.J.allocate(self.c.current().state,wid,0)
         self.assertTrue(self.c.current().state['provenance']['allocation_frozen'])
-        self.assertEqual(next(a for a in self.c.current().state['accounts'] if self.J.wallet_id(a)==wid)['next_receive'],1)
 
     def test_temporary_import_and_captured_passphrase_cannot_borrow_primary_provenance(self):
         self.provision();wid=self.enroll();self.allocate(wid)
         other=encoded(b'\x01'*16)
         self.capture(other)
         self.assertFalse(self.C.source_matches_primary())
-        with self.assertRaises(ValueError):self.c.prepare_enrollment('regtest','segwit-pins',64,version=2)
+        with self.assertRaises(ValueError):self.c.prepare_enrollment('regtest','segwit-pins',64,version=1)
         with self.assertRaises(ValueError):self.P.signing_root(self.c.current().state,self.c.current().state['accounts'][0]['context']+bytes(9))
         # Public discovery of this other source is safe only after globally freezing A.
         grant=self.discovery_grant();grant.start(self.request);grant.close()
@@ -305,7 +293,7 @@ class ProvenanceTests(unittest.TestCase):
                     self.assertTrue(self.c.normal)
                     with self.assertRaises(ValueError):self.c._prepare_generated_seed(self.pa.primary)
                 elif self.J.is_erased(self.flash):
-                    with self.assertRaises(ValueError):self.c.prepare_enrollment('regtest','segwit-pins',64,version=2)
+                    with self.assertRaises(ValueError):self.c.prepare_enrollment('regtest','segwit-pins',64,version=1)
                 else:self.assertFalse(self.c.normal)
 
     def test_readonly_pin_ui_allows_grant_without_current_spending_authority(self):
@@ -369,7 +357,7 @@ class ProvenanceTests(unittest.TestCase):
                         self.login();self.c.current();return True
                     async def story(message,**kw):
                         messages.append(message)
-                        if kw.get('title')=='Optional PQSB v2':
+                        if kw.get('title')=='Optional PQSB v1':
                             self.assertIn('commit',events)
                             self.assertIsNone(self.c.pending)
                             self.assertIn('does not sign a payment',message)

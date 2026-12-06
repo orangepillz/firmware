@@ -5,12 +5,9 @@ To Sign and Scan Any QR keep their existing behavior. Use the PQSB entry for
 PQSB requests; an ordinary PSBT signing screen is not a PQSB authorization.
 The authoritative formats remain in the companion's `docs/coldcard-protocol/`.
 
-F5 originally introduced derivation **v1**, whose account coordinates require a
-public-metadata backup. The current integration adds **v2** for new accounts and
-seed/passphrase-only discovery, while preserving v1. See [recovery-v2.md](recovery-v2.md)
-for provisioning, finite enumeration, compatibility and the separate one-time
-spending-authority requirement. Final replacement-device acceptance and review
-remain tracked in [the plan](plan.md).
+The sole protocol is enumerable **v1**, with seed/passphrase-only public discovery.
+See [recovery.md](recovery.md) for provisioning, finite enumeration and the
+separate one-time spending-authority requirement.
 
 ## Accounts and finite public pools
 
@@ -20,13 +17,13 @@ BIP39 seed words; an imported xprv is insufficient. An accepted BIP39 passphrase
 selects a distinct PQSB identity. The wallet identifier shown on Q is the full
 seed-bound identifier, not an xpub or an unlimited public derivation capability.
 
-For a newly generated Q wallet, complete optional fresh-PIN v2 provenance setup
+For a newly generated Q wallet, complete optional fresh-PIN provenance setup
 immediately after word approval. Imported/restored wallets can discover funds but
 cannot recreate that fresh signing authority. Choose **Enroll account**,
 construction and profile. The profile labels describe
 the upstream classical forgery-work parameters, not guaranteed quantum security.
 Review the network and one-time-use implications, then enter the primary PIN.
-Enrollment commits the next sequential v2 account through the authenticated
+Enrollment commits the next sequential account through the authenticated
 journal transition; device UID and PIN epochs do not determine keys or scripts.
 Missing or stale authority history never
 grants permission to sign old coordinates.
@@ -42,7 +39,7 @@ role/index and destination. SegWit shows its address; bare Legacy has no address
 and shows its script SHA256 explicitly as a fingerprint. Compare the companion's
 reconstructed script/address and identity before funding. Choose BBQr type **J**
 or a `.json` file on microSD. Re-exporting an existing public record does not
-allocate a new vault or reset its state. A v2 allocated-purpose export requires an
+allocate a new vault or reset its state. An allocated-purpose export requires an
 unused trusted record; spent or reserved records cannot be offered as fresh funds
 destinations. Use the dedicated discovery flow for public recovery ranges.
 
@@ -124,53 +121,9 @@ actions and the native signer, captures native LCD QR pixels, decodes them throu
 the companion's maintained browser QR decoder and compares exact microSD bytes.
 It injects encoded request frames at the simulated scanner queue; it does not
 claim to test physical scanner optics or browser camera capture in this harness.
-Companion camera tests remain separate until the joint F6 flow joins those paths.
+The joint flow in `testing/pqsb/test_regtest_flow.py` separately exercises the actual browser camera path.
 
-The initial SegWit v1 frozen-heap run passed with a 2,580-byte unsigned request,
-6,497-byte signed PSBT (14 LCD frames), and 4,039-byte transaction (9 frames).
-Public receive/change exports used 9 frames each. Consensus verification, altered
-output rejection, fresh-intent rejection, device replay rejection and byte-exact
-read-only result re-export passed. Search took 3.896 seconds on the host including
-test pause/resume; the complete run took 35.849 seconds. Collected GC samples after
-commit were 315,072 bytes allocated / 203,008 free, not a peak measurement or Q
-hardware performance claim. The reviewed Q build passed with text 1,275,052, data 188
-and BSS 27,484 bytes; the final development-signed artifact is recorded in [delivery-record.md](delivery-record.md).
-
-The full Legacy92 regtest GUI run also passed at 512 KiB on reviewed code
-`7e8a9da29c46e272008735ec65c80ec75559c663`: 20,458-byte request,
-22,132-byte signed PSBT (48 frames), and 11,751-byte transaction (26 frames).
-Public receive/change batches each used 35 frames; exact signed-result re-export
-used 48. Fresh-PIN commit, actual LCD/SD equality, independent consensus,
-altered-output/new-intent/device replay rejection and RAM pause/resume passed.
-Search took 241.633 seconds and the whole run 338.126 seconds on the host.
-After commit, GC samples were 315,904 bytes allocated / 202,176 free, not peaks.
-This is frozen simulator evidence with modeled SE/flash, not physical-Q timing.
-The reviewed memory fixes preserve protocol bytes: public material is separated
-from wiped secrets before reconstruction, symbolic stack identities use compact
-integers, funding hashes stream validated ranges, and duplicate public commitments
-are checked by sorting a temporary reference list instead of a second hash set.
-
-The ordinary simulator compiles shared source into a 9 MiB heap. For a separate
-bounded-heap check, `make -C unix frozen-q-ui` builds
-`external/micropython/ports/unix/coldcard-mpy-pqsb-frozen` with shared modules frozen
-and Unix hardware models retained. The normal simulator binary is unchanged.
-Use `COLDCARD_SIM_BINARY` to select this binary and `COLDCARD_SIM_HEAP=512k` to
-bound its heap. See [baseline.md](baseline.md) for toolchain/host compiler flags.
-
-`--pqsb-model` explicitly enables a file-backed journal and simulated
-authentication counter. Pair it with `--segregate` for disposable isolated
-tests. Its files are under that simulator's working directory; they do not
-model physical power-failure durability, secure-element rollback resistance or
-real Q timing. Ordinary simulator runs do not enable this model.
-
-The explicit model also allocates its 4 MiB simulated PSRAM through host `calloc`
-outside the MicroPython GC heap, reflecting that Q PSRAM is external memory.
-The normal Unix simulator instead stores PSRAM in a 4 MiB Python bytearray, which
-cannot fit a 512 KiB heap. This process-lifetime model allocation is released on
-simulator exit; it is not a measurement of physical memory timing or durability.
-
-The frozen Unix model still uses host object widths, file-backed storage and
-simulated peripherals. Native-rendered QR pixel decoding is separate from
-physical optics. Physical Q scanner reliability, secure-element behavior and
-flash fault qualification have not been tested. F6 live-chain acceptance and
-F7 final build artifacts remain separate delivery gates.
+Acceptance evidence must identify the exact current source and frozen binary.
+Historical pre-reset records remain archived and are not evidence for current
+protocol bytes. Native host simulator results do not establish physical-Q timing,
+scanner optics or flash/secure-element durability.

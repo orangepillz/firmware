@@ -1,30 +1,18 @@
 # Deterministic derivation and device authority (F3)
 
-This is the historical v1 implementation record. Its UID/epoch-derived account
-namespace remains supported and requires public metadata for recovery. Newly
-created v2 wallets use the enumerable namespace and separate provenance policy in
-[recovery-v2.md](recovery-v2.md); do not apply the v1 account rules below to v2.
-
-This increment implements Q modules and an internal, tested API. It does not yet
-provide the payment-review UI, a PQSB signer, PSBT authorization, or the required
-BBQr round trip. Those remain F4–F6 gates. Physical Q flash/SE power-fault testing
-has not been performed. Do not interpret simulator tests as hardware qualification.
+The sole protocol is enumerable v1. See [recovery.md](recovery.md) for seed-only
+public discovery and the mandatory fresh-generation provenance policy. Device
+signing, PSBT authorization and BBQr transport are implemented. Physical Q flash
+and secure-element power-fault qualification has not been performed.
 
 ## Shared derivation and public format
 
-The authoritative specification is in
-[orangepillz/PQSB](https://github.com/orangepillz/PQSB/tree/e68db54b65a94b11eb94c6bc03d437000079ed3e/pqai-btc-everything/implementation-app/docs/coldcard-protocol).
-Firmware independently implements derivation v1. It does not vendor the upstream
-PQSB implementation. The external differential harness verifies that commit and
-these fixture SHA-256 hashes before testing:
-
-- `derivation-v1-vectors.json`: `273d5e7765c303d3ac5e9e334d32ea93950f552906e7377ff5d9c69b1c353d03`
-- `public-v1-vectors.json`: `dde35f0a8a3016645623158a8f73ef4d4830873bf0ac433b4d1811ce5724e20f`
-
-All 26 combinations of supported network/construction/profile fixtures match
-secret scalars, auxiliary secrets, cosigner, wallet tag, public batch and reference
-script. These are public, compromised test seeds, never production material.
-Both mainnet and regtest coordinates exist; this is not a claim of signing support.
+The companion `docs/coldcard-protocol/` specifications at commit
+`9c1ce3377684ed201f8484942a4f521a90852c14` define the wire formats.
+`testing/pqsb/test_derivation.py` pins the exact public fixture bytes. All 26
+network/construction/profile combinations are checked independently, including
+secret derivation, public batches and scripts. Fixture secrets are compromised
+public test data, never production material.
 
 `pqsb_derive` takes the active **64-byte BIP39 binary seed**, including the actual
 passphrase, through the specified HMAC-SHA512 root and stream domains. It never
@@ -52,17 +40,20 @@ a restored device backup, nor a second device grants permission to sign again.
 Imported public coordinates are for recovery/inspection, not enrollment of old
 signing authority. This increment deliberately offers no missing-history reset.
 
-New local authority accounts use the shared hash of the full public device UID
-and a fresh authenticated enrollment epoch. The resulting public account ID is
-part of the recovery coordinates; save it with the public batch. It is not secret
-entropy. A different device cannot enroll an old account as fresh. This does not
-prevent a seed owner, other firmware, or other software from deliberately reusing
-recovered secrets; trusted-firmware and secure-element nonrollback assumptions
-remain necessary.
+Account coordinates are 28 zero bytes followed by a big-endian u32 index.
+Fresh enrollment chooses the next index within 0..7 for the active seed-bound
+namespace. UID and authentication epochs protect local authority, but do not
+change deterministic keys or scripts. Only immediately approved, freshly
+hardware-generated primary words can establish provenance on fully erased
+history. Restored/imported words can discover funds but cannot recreate signing
+permission. The provenance record is immutable and source-bound; discovery
+permanently freezes additional allocations. Existing trusted records can continue
+spending. A seed owner or other firmware can still deliberately reuse recovered
+secrets; secure-element nonrollback and trusted-firmware assumptions remain.
 
 The global journal spans active passphrases and temporary wallets. Its MAC key is
 HMAC-SHA512 of the persistent primary BIP39 binary seed with empty passphrase over
-`COLDCARD-PQSB/JOURNAL-AUTH\0 || U16BE(1) || UID12`, truncated to 32 bytes. This is a
+`PQSB/JOURNAL-AUTH\0 || U16BE(1) || UID12`, truncated to 32 bytes. This is a
 separate domain, never an active-vault root. A persistent primary word seed is
 required even when spending from a temporary/passphrase wallet. Persistent xprv
 and temporary-only installations are unsupported for authority. Seed replacement
@@ -101,7 +92,7 @@ and change committed by an authorized input is `2`. The input result and change
 reservation enter the same snapshot. Reserved change can later be spent, but
 cannot return to unused or be reserved by a second originating payment.
 
-Pending candidates use a compact, separately authenticated `PQSBINT1` RAM format.
+Pending candidates use a compact, separately authenticated `PQSBREQ1` RAM format.
 They are not valid flash journals at the predecessor epoch: adding padding and a
 marker, or changing the magic, cannot turn an intent into an authenticated journal.
 The pre-login flash snapshot retains its original authenticated header, payload
@@ -120,10 +111,12 @@ Older firmware and low-level flashing can still destroy history; loss then locks
 PQSB rather than authorizing another disclosure. Bootloader protections and
 development-firmware warnings are not weakened.
 
-Each canonical snapshot has a 32-byte header (magic `PQSBJNL1`, UID12, epoch U32BE,
-payload length U32BE, four zero bytes), bounded binary account/vault records,
-HMAC-SHA256, erased `FF` padding and final eight-byte `PQSBOK01` marker. Account
-records contain context38, tag32, enrollment epoch and two U72BE allocation floors.
+Each canonical snapshot has a 32-byte header (magic `PQSBNEW1`, UID12, epoch U32BE,
+payload length U32BE, four zero bytes), mandatory ff01 provenance payload and bounded account/vault records,
+HMAC-SHA256, erased `FF` padding and final eight-byte `PQSBEND1` marker. Account
+records contain context38, tag32, enrollment epoch, two U72BE allocation floors
+and namespace_tag32. Provenance contains primary-source hash32, provision epoch
+and an allocation-frozen flag.
 Vault records contain wallet ID32, role, index U64BE, lifecycle state, request hash32
 and exact result bytes with U32BE length. Duplicate coordinates, missing allocation
 records, malformed metadata, shrinking history and changed spent results fail.
@@ -133,7 +126,7 @@ at the same epoch lock. Earlier epochs are never a fallback.
 The native compact-commit API accepts the immutable authenticated prefix and
 generates canonical padding and the marker in bounded programming units. Python
 hashes the same complete physical image in small chunks for its retry latch,
-and independently checks every readback byte. The on-flash format is unchanged.
+and independently checks every readback byte. The framing and mandatory payload distinguish this protocol namespace.
 Streaming HMAC construction avoids an extra payload-sized RAM copy and is tested
 against the existing native HMAC implementation.
 
@@ -157,7 +150,7 @@ allocation is bounded by remaining records and never evicts a spent tombstone.
 The shared public format permits larger batches, but this device increment does
 not. Capacity is checked before committing; exhaustion requires a future reviewed
 migration design, not deletion of history. The finite pool is not an unlimited
-BIP32 xpub. UI capacity/error reporting and complete signing transport follow in F5.
+BIP32 xpub. The Q UI reports capacity and supports signing transport.
 
 ## Reproducible checks
 
@@ -189,24 +182,7 @@ unix/coldcard-mpy -X heapsize=512K testing/pqsb/authority_sim.py shared /tmp/pqs
 unix/coldcard-mpy -X heapsize=640K testing/pqsb/authority_sim.py shared /tmp/pqsb-authority-max
 ```
 
-At the merged F3 revision, the 16-record model passed at a 512 KiB heap with the maximum 64,122-byte result
-and subsequent carry-forward (sampled allocation 486,592 bytes, minimum sampled
-free 31,552 bytes). The file-backed model charges no fake flash bytes to the heap.
-These are sampled host-model figures, not exact peaks or physical Q UI headroom;
-an independent review run of the same maximum-result test sampled only 6,304
-bytes free (511,840 bytes allocated). Available headroom is therefore strongly
-runtime/path/fragmentation-sensitive, not a guaranteed 31 KiB allowance. See
-[engine.md](engine.md) for current complete-signer memory evidence. Memory failure after an SE
-transition can strand authority just like a failed flash commit; this availability
-limitation must not be hidden.
-
-With F4 compact snapshots/commits and streaming HMAC, the same 16-record,
-64,122-byte result test passed at 512 KiB through preparation, fresh-epoch commit,
-and carry-forward: sampled maximum allocation 460,736 bytes and minimum free
-57,408 bytes. These remain host-model samples, not guaranteed physical-Q headroom.
-
-The ARM GNU 15.3.Rel2 Q build including all F3 modules passed with text 1,205,352,
-data 188 and BSS 27,484 bytes; linker reservation and RNG checks passed. The default
-simulator built and booted testnet/mainnet/regtest with normal USB chain/version
-responses. No physical Q was flashed. These are increment validation results;
-the final complete firmware artifact is still an F7 deliverable.
+Current acceptance records must name the exact source and binary. Historical
+measurements do not qualify this greenfield protocol. Heap headroom depends on
+runtime/path/fragmentation; memory failure after an SE transition can strand
+authority like a flash failure. No physical Q has been qualified by these models.

@@ -50,7 +50,8 @@ runs also record the selected heap and tracked patch lists for every initialized
 submodule, separate from recursive submodule HEAD status. The
 executed harness/helper sources are preserved alongside it.
 
-The recorded clean-review run used firmware
+Historical pre-reset evidence (not qualification of the current protocol):
+the recorded clean-review run used firmware
 `f21899459f136a9d0c92080d47584edcb4cf8d55`, companion
 `231da9b2cb6cddd6758ebaaa55d996743cf0c9f0`, and native binary SHA256
 `3a31ad5d4fa67fc98a70034cb7bd1b2d44c7b7688d1e68f6ad20ed3e3adc8b06`.
@@ -65,34 +66,19 @@ an explicit nonstandard isolated regtest node. This check does not broadcast to
 mainnet or establish standard Legacy relay. Finite discovery leaves coverage
 outside the enumerated ranges unknown.
 
-## Public vectors, v1 compatibility and offline mainnet
+## Public vectors and offline mainnet
 
-The native discovery driver pins corrected v2 fixture bytes from companion commit
-`231da9b2cb6cddd6758ebaaa55d996743cf0c9f0` and retains the historical v1 fixture pin.
-All fixture secrets are deliberately public. `prepare_vectors.py` accepts no user
-mnemonic, seed or private-key input and writes only to a new output directory:
-
-```sh
-/absolute/path/to/reference-venv/bin/python testing/pqsb/prepare_vectors.py \
-  --companion /absolute/path/to/PQSB --output /absolute/path/to/new-vector-output
-```
-
-It independently regenerates 26 construction/profile/network vectors per version,
-reconstructs every script, checks all four JSON goldens and writes a SHA256 manifest.
-It does not edit companion fixture files. The primary native driver consumes the
-pinned fixtures directly:
+All fixture secrets are deliberately public. The sole-v1 driver checks 26 exact
+network/construction/profile cases against the companion fixture hashes.
+`prepare_vectors.py` accepts no user mnemonic or key and writes to a new directory:
 
 ```sh
-/absolute/path/to/reference-venv/bin/python testing/pqsb/test_discovery.py \
-  --companion /absolute/path/to/PQSB --firmware . \
-  --simulator /absolute/path/to/coldcard-mpy-pqsb-frozen
+python testing/pqsb/prepare_vectors.py --companion /path/to/PQSB --output /path/to/new-vectors
+python testing/pqsb/test_discovery.py --companion /path/to/PQSB --firmware . --simulator /path/to/coldcard-mpy-pqsb-frozen
 ```
 
-The driver creates its temporary `public-test-bundle.jsonl`: one public-test-seed
-and roots header followed by 52 version/coordinate/secret-digest/public-batch rows.
-No manual bundle step is required. It checks exact v1/v2 secret/public vectors,
-network/passphrase/UID/source separation, strict bounded JSON, cancellation, root
-wiping and 64-vault streaming import under native 512 KiB. These checks cover offline
-mainnet encodings and v1 byte compatibility; v1 payment/journal lifecycle tests
-remain separate. `--sweep` additionally exercises all 3,328 exports with modeled
-UI, grant and SD interfaces, distinct from the complete loaded-Q command above.
+The driver builds its temporary bundle, checks secret/public bytes, network and
+passphrase separation, strict bounded JSON, cancellation, root cleanup and
+64-vault streaming import under native 512 KiB. Mainnet cases are offline; they
+make no broadcast claim. `--sweep` additionally exercises all 3,328 exports with
+modeled UI/grant/SD interfaces, separate from loaded-Q recovery acceptance.

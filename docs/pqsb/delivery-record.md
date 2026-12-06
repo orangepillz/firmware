@@ -76,7 +76,7 @@ four funded receive/change/account/construction fixtures without original
 exports, UID/counter data or a companion database. All four spending requests
 were refused because replacement B lacked trusted signing history. This proves
 seed/passphrase-only discovery within the documented bounds; it does **not**
-establish safe seed-only spend recovery. See [recovery-v2.md](recovery-v2.md).
+establish safe seed-only spend recovery. See [recovery.md](recovery.md).
 
 Physical scanner optics, Q search speed, secure-element behavior and power-loss
 durability remain unmeasured. Simulator SE/flash models and browser fake-camera

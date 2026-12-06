@@ -56,8 +56,8 @@ def build(folder):
 
 
 class Native:
-    def __init__(self,material):
-        self.p=C.native_parameters(material,TC.transaction(),100000)
+    def __init__(self,material,tx=None):
+        self.p=C.native_parameters(material,TC.transaction() if tx is None else tx,100000)
         p=self.p
         starts=[v for pair in p['starts'] for v in pair] if p['construction']=='legacy' else p['starts']
         dummy=p.get('dummy_offsets',[])
@@ -154,7 +154,8 @@ class EngineTests(unittest.TestCase):
         from qsb2 import script as rs,legacy
         for vector in V['vectors']:
             if vector['construction']!='legacy':continue
-            m=self.material(vector);op=Native(m);op.prefixes();layout=S.build(m)
+            m=self.material(vector)
+            op=Native(m);op.prefixes();layout=S.build(m)
             for component in (1,2,3):
                 count=D.LEGACY[vector['profile']][1][component-1]
                 selected=list(range(count))
@@ -190,10 +191,13 @@ class EngineTests(unittest.TestCase):
 
     def test_deep_copy_and_split_step_equivalence(self):
         vector=next(v for v in V['vectors'] if v['network']=='regtest' and v['construction']=='segwit-pins' and v['profile']==64)
-        m=self.material(vector);one,two=Native(m),Native(m)
+        m=self.material(vector)
+        case=json.loads((F/'testing/pqsb/crypto-v1-spends.json').read_text())['cases'][0]
+        tx=TC.load('pqsb_psbt').parse_unsigned(bytes.fromhex(case['transaction']))
+        one,two=Native(m,tx),Native(m,tx)
         m.close()  # Every derived scalar buffer is now wiped; engines own copies.
         for operation,quantum in ((one,1),(two,64)):
-            operation.prefixes();self.assertEqual(L.test_seek_locktime(operation.arena,267903),0)
+            operation.prefixes();self.assertEqual(L.test_seek_locktime(operation.arena,case['claim']['locktime']-500000000),0)
             for _ in range(10000):
                 result=L.pe_step(operation.arena,quantum)
                 if result:break
@@ -202,14 +206,17 @@ class EngineTests(unittest.TestCase):
 
     def test_known_segwit_claim_from_resumable_search(self):
         vector=next(v for v in V['vectors'] if v['network']=='regtest' and v['construction']=='segwit-pins' and v['profile']==64)
-        m=self.material(vector);op=Native(m);op.prefixes()
-        self.assertEqual(L.test_seek_locktime(op.arena,267903),0)
+        m=self.material(vector)
+        case=json.loads((F/'testing/pqsb/crypto-v1-spends.json').read_text())['cases'][0]
+        tx=TC.load('pqsb_psbt').parse_unsigned(bytes.fromhex(case['transaction']))
+        op=Native(m,tx);op.prefixes()
+        self.assertEqual(L.test_seek_locktime(op.arena,case['claim']['locktime']-500000000),0)
         for _ in range(10000):
             result=L.pe_step(op.arena,1)
             if result:break
         self.assertEqual(result,1)
-        claim=op.claim();self.assertEqual(claim['locktime'],500267903)
-        finished=C.complete(m,TC.transaction(),100000,claim)
+        claim=op.claim();self.assertEqual(claim['locktime'],case['claim']['locktime'])
+        finished=C.complete(m,tx,100000,claim)
         self.assertTrue(finished['raw'])
     @unittest.skipUnless(SEARCH,'pass --search for actual full-profile searches')
     def test_real_full_searches(self):

@@ -8,15 +8,15 @@ blank=ns['blank_object'];del source
 sys.modules['stash']=type('Blank',(),{'blank_object':staticmethod(blank)})
 import pqsb_derive as d
 import pqsb_journal as j
-root=d.root_from_binary_seed(bytes(range(64)),version=2)
+root=d.root_from_binary_seed(bytes(range(64)),version=1)
 issued=[]
 def active(version=1):
-    assert version==2
+    assert version==1
     value=bytearray(root);issued.append(value);return value
 sys.modules['pqsb_context']=type('Context',(),{'root_for_active':staticmethod(active)})
-coords=d.encode_coordinates('regtest','segwit-pins',64,bytes(32),'receive',0,version=2)
+coords=d.encode_coordinates('regtest','segwit-pins',64,bytes(32),'receive',0,version=1)
 tag=d.wallet_tag(root,coords)
-state,wid=j.enroll_v2(j.provision(bytes(32),7),bytes(range(12)),7,'regtest','segwit-pins',64,0,tag,tag)
+state,wid=j.enroll(j.provision(bytes(32),7),bytes(range(12)),7,'regtest','segwit-pins',64,0,tag,tag)
 class Manager:
     pending=None;busy=False
     def current(self):return j.Snapshot(0,7,b'',state)
@@ -24,16 +24,16 @@ class Manager:
 manager=Manager()
 def require(state):
     if 'provenance' not in state:raise ValueError('modeled provenance absent')
-sys.modules['pqsb_authority']=type('Authority',(),{'coordinator':staticmethod(lambda:manager),'require_v2':staticmethod(require)})
+sys.modules['pqsb_authority']=type('Authority',(),{'coordinator':staticmethod(lambda:manager),'require_provenance':staticmethod(require)})
 sys.modules['pincodes']=type('Pins',(),{'pa':type('PA',(),{'hobbled_mode':False})()})
 sys.modules['chains']=type('Chains',(),{'current_chain':staticmethod(lambda:type('Chain',(),{'ctype':'XRT'})())})
 import pqsb_wallet as wallet
-import pqsb_v2_policy as policy
-assert wallet.accounts()[0]['derivation_version']==2
+import pqsb_policy as policy
+assert wallet.accounts()[0]['derivation_version']==1
 assert wallet.prepare_allocate(wid,'receive')==[0]
 state=manager.pending;manager.pending=None
 batch=wallet.export_batch(wid,'receive',[0])
-assert batch['version']==2 and batch['purpose']=='allocated'
+assert batch['version']==1 and batch['purpose']=='allocated'
 assert policy.allocated_public_purpose(state,wid,0,0)=='allocated'
 for other in (bytes(32),wid):
     try:
@@ -53,4 +53,4 @@ for other in (bytes(32),wid):
     except ValueError:pass
 assert all(not any(value) for value in issued)
 blank(root)
-print('PASS native512 v2 account/public-purpose/result lookups and root cleanup')
+print('PASS native512 account/public-purpose/result lookups and root cleanup')

@@ -7,23 +7,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-PIN = '231da9b2cb6cddd6758ebaaa55d996743cf0c9f0'
-HASHES = {
-    'derivation-v2-vectors.json': 'dabe1ca305741455b66987b7dcad32c509c3b35dade2e7324f9aad29404f1b2f',
-    'public-v2-vectors.json': 'd03b2dc337d8c88ff10821aa2018e52e58580c306d92cd859a58bd521912eb9f',
-}
-
-
 def pinned_fixtures(companion):
-    # Retain the historical C0 v1 pin and independently pin corrected v2 bytes.
-    from test_derivation import fixtures as v1_fixtures
-    v1_fixtures(companion)
-    relative = 'pqai-btc-everything/implementation-app/tests/coldcard/'
-    for name, expected in HASHES.items():
-        pinned = subprocess.check_output(['git', '-C', str(companion), 'show', PIN + ':' + relative + name])
-        current = (companion / relative / name).read_bytes()
-        if current != pinned or hashlib.sha256(pinned).hexdigest() != expected:
-            raise ValueError('companion fixture does not match pinned R-C: ' + name)
+    from test_derivation import fixtures
+    fixtures(companion)
 
 
 def main():
@@ -36,14 +22,13 @@ def main():
     pinned_fixtures(args.companion.resolve())
     shared=Path(__file__).resolve().parents[2]/'shared'
     fixtures=args.companion.resolve()/'pqai-btc-everything/implementation-app/tests/coldcard'
-    vectors={v:json.loads((fixtures/f'derivation-v{v}-vectors.json').read_text()) for v in (1,2)}
-    public={v:json.loads((fixtures/f'public-v{v}-vectors.json').read_text()) for v in (1,2)}
-    assert vectors[1]['binary_seed_hex']==vectors[2]['binary_seed_hex']
-    with tempfile.TemporaryDirectory(prefix='pqsb-v2-') as folder:
+    vectors={v:json.loads((fixtures/f'derivation-v{v}-vectors.json').read_text()) for v in (1,)}
+    public={v:json.loads((fixtures/f'public-v{v}-vectors.json').read_text()) for v in (1,)}
+    with tempfile.TemporaryDirectory(prefix='pqsb-v1-') as folder:
         bundle=Path(folder)/'public-test-bundle.jsonl';out=Path(folder)/'discovery.ndjson'
         with bundle.open('w') as stream:
-            stream.write(json.dumps(dict(seed=vectors[1]['binary_seed_hex'],roots={str(v):vectors[v]['root_hex'] for v in (1,2)}))+'\n')
-            for version in (1,2):
+            stream.write(json.dumps(dict(seed=vectors[1]['binary_seed_hex'],roots={str(v):vectors[v]['root_hex'] for v in (1,)}))+'\n')
+            for version in (1,):
                 for item,batch in zip(vectors[version]['vectors'],public[version]):
                     digest=hashlib.sha256()
                     for row in item['scalars']:

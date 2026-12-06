@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline MAINNET-format v2 actual Q GUI/LCD/QR round trip with PUBLIC synthetic funding.
+"""Offline MAINNET-format v1 actual Q GUI/LCD/QR round trip with PUBLIC synthetic funding.
 
 Opt-in simulator SE and file-backed flash are models, not physical Q evidence.
 No network node, host signing key, transaction broadcast or live-chain funding.
@@ -31,7 +31,7 @@ def run(args):
         raise ValueError('F7 acceptance requires COLDCARD_SIM_HEAP=512k; larger or alternate heaps are not accepted')
     firmware=args.firmware.resolve()
     recovery_path=args.recovery_helper or Path(__file__).with_name('recovery.py')
-    recovery=load_module('mainnet_v2_setup',recovery_path)
+    recovery=load_module('mainnet_setup',recovery_path)
     metadata=load_module('mainnet_evidence_support',recovery_path.with_name('recovery_support.py'))
     QSimulator=recovery.driver_type(firmware)
     app = args.companion.resolve()/'pqai-btc-everything/implementation-app'
@@ -46,7 +46,7 @@ def run(args):
     if (output/'watch.sqlite').exists():
         raise ValueError('use a fresh evidence directory; existing watch database retained')
     evidence = dict(scope='Actual Q GUI + native engine; PUBLIC synthetic funding; modeled SE/file flash; no broadcast or physical Q claim',
-        construction=args.construction, network=args.network, derivation_version=2, profile=64 if args.construction=='segwit-pins' else 92, output=str(output), qr={}, stages={},
+        construction=args.construction, network=args.network, derivation_version=1, profile=64 if args.construction=='segwit-pins' else 92, output=str(output), qr={}, stages={},
         heap_requested=heap, acceptance_heap_bytes=512*1024,
         simulator_binary=os.environ.get('COLDCARD_SIM_BINARY','simulator default'))
     for prefix,repository in (('firmware',firmware),('companion',args.companion.resolve())):
@@ -144,7 +144,7 @@ pqsb_signer.Signing = trace_signing
 
         # Explicit public fixture entropy, actual fresh-seed approval and PIN
         # provenance flow. No journal/provenance record is fabricated.
-        device=recovery.Device(q,b'main-v2-A000')
+        device=recovery.Device(q,b'main-v1-A000')
         device.generate();device.passphrase('TREZOR')
         if q.value("__import__('chains').current_chain().ctype")!='BTC':
             q.choose_menu('Advanced/Tools');q.choose_menu('Danger Zone');q.choose_menu('Testnet Mode')
@@ -155,8 +155,8 @@ pqsb_signer.Signing = trace_signing
             q.wait(lambda:'Ready To Sign' in q.menu(),'normal Bitcoin menu')
         assert q.value("__import__('chains').current_chain().ctype")=='BTC'
         evidence['device_chain_after_seed_and_passphrase']='BTC'
-        evidence['fresh_v2_provenance']=True
-        memory('fresh_v2_mainnet_setup')
+        evidence['fresh_provenance_provenance']=True
+        memory('fresh_provenance_mainnet_setup')
         q.choose_menu('PQSB'); story('Enroll account')
         choose('2','PQSB construction')
         choose('1' if args.construction=='segwit-pins' else '2','Classical profile')
@@ -172,7 +172,7 @@ pqsb_signer.Signing = trace_signing
             raw=save_then_capture('J',role)
             batch=public.parse_public(raw)
             assert batch['network']=='main' and batch['construction']==args.construction
-            assert batch['derivation_version']==2 and batch['purpose']=='allocated'
+            assert batch['derivation_version']==1 and batch['purpose']=='allocated'
             assert batch['profile']==(64 if args.construction=='segwit-pins' else 92)
             assert batch['account']=='00'*32
             assert batch['vaults'][0]['role']==role and batch['vaults'][0]['index']=='0'

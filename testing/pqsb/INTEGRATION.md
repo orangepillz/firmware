@@ -49,7 +49,7 @@ python testing/pqsb/test_regtest_flow.py --companion ../pqsb \
   --construction segwit-pins --output /absolute/path/to/fresh-segwit-evidence
 ```
 
-This generates a fresh v2 wallet through the real seed/provenance/PIN flow,
+This generates a fresh v1 wallet through the real seed/provenance/PIN flow,
 exports public receive/change vaults, funds one, discovers its balance, and uses
 the actual web form to prepare a payment. Browser canvas pixels provide BBQr P
 frames to Q. Q reviews every output and performs native search/signing before
@@ -59,9 +59,8 @@ Returned P/T must agree and independently pass consensus verification.
 
 The test rejects modified outputs and a new spending intent for the same vault,
 checks exact result re-export, and exercises mining, balances, reorgs and SQLite
-restart. SegWit must pass ordinary mempool policy. This live menu workflow creates
-v2 wallets only. Historical v1 compatibility is covered by `test_derivation.py`,
-`test_versions.py` and the native vector suite; the current menu does not enroll v1.
+restart. SegWit must pass ordinary mempool policy. The sole wire and derivation
+version is 1; Bitcoin transactions remain version 2.
 
 For Legacy use a fresh output directory and both `--construction legacy` and
 `--legacy-nonstandard`. That starts a distinct permissive regtest node. Legacy

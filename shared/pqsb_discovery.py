@@ -1,6 +1,6 @@
-"""Journal-independent v2 PUBLIC discovery. Never allocates or authorizes signing.
+"""Journal-independent PUBLIC discovery. Never allocates or authorizes signing.
 
-Entry-point UX must separately freeze any existing local v2 allocation authority
+Entry-point UX must separately freeze any existing local allocation authority
 before exposing unallocated ranges. This mathematical layer never reads a journal
 and works on a replacement Q with only the active BIP39 seed/passphrase.
 """
@@ -10,7 +10,7 @@ import pqsb_derive as derive
 import pqsb_context as context
 from stash import blank_object
 
-FORMAT = 'coldcard-pqsb-discovery-request'
+FORMAT = 'pqsb-discovery-request'
 MAX_REQUEST_BYTES = 2048
 MAX_COUNT = 64
 FIELDS = ('format', 'version', 'network', 'construction', 'profile', 'account_index', 'role', 'start', 'count')
@@ -30,7 +30,7 @@ def _decimal(value, bits):
 def validate_request(value):
     if type(value) is not dict or len(value) != len(FIELDS) or any(k not in value for k in FIELDS):
         raise ValueError('exact discovery request fields required')
-    if value['format'] != FORMAT or type(value['version']) is not int or value['version'] != 2:
+    if value['format'] != FORMAT or type(value['version']) is not int or value['version'] != 1:
         raise ValueError('unsupported discovery request version')
     account = _decimal(value['account_index'], 32)
     start = _decimal(value['start'], 64)
@@ -38,7 +38,7 @@ def validate_request(value):
     if type(count) is not int or not 1 <= count <= MAX_COUNT or start + count > 1 << 64:
         raise ValueError('discovery range requires 1..64 nonoverflowing indexes')
     derive.encode_coordinates(value['network'], value['construction'], value['profile'],
-                              derive.enumerable_account(account), value['role'], start, version=2)
+                              derive.enumerable_account(account), value['role'], start, version=1)
     return dict(value)
 
 
@@ -116,9 +116,9 @@ def public_batches(request):
         gc.collect()
         root = material = None
         try:
-            root = context.root_for_active(version=2)
+            root = context.root_for_active(version=1)
             coords = derive.encode_coordinates(request['network'], request['construction'], request['profile'],
-                                               account, request['role'], index, version=2)
+                                               account, request['role'], index, version=1)
             material = derive.derive(root, coords)
             batch = material.public_batch()
         finally:
@@ -140,7 +140,7 @@ def public_lines(request):
 
 
 SWEEP_TOTAL = 3328
-SWEEP_FORMAT = 'coldcard-pqsb-discovery-checkpoint'
+SWEEP_FORMAT = 'pqsb-discovery-checkpoint'
 
 
 def sweep_request(network, cursor):
@@ -152,7 +152,7 @@ def sweep_request(network, cursor):
     account, profile_index = divmod(group,13)
     profiles = sorted(derive.SEGWIT) + sorted(derive.LEGACY)
     construction = 'segwit-pins' if profile_index < len(derive.SEGWIT) else 'legacy'
-    return validate_request(dict(format=FORMAT,version=2,network=network,construction=construction,
+    return validate_request(dict(format=FORMAT,version=1,network=network,construction=construction,
         profile=profiles[profile_index],account_index=str(account),role=derive.ROLES[role],
         start=str(index),count=16-index))
 
@@ -160,7 +160,7 @@ def sweep_request(network, cursor):
 def sweep_checkpoint(network, cursor):
     if network not in derive.NETWORKS or type(cursor) is not int or not 0 <= cursor <= SWEEP_TOTAL:
         raise ValueError('invalid public sweep checkpoint')
-    return json.dumps(dict(format=SWEEP_FORMAT,version=2,network=network,next=str(cursor))).encode()
+    return json.dumps(dict(format=SWEEP_FORMAT,version=1,network=network,next=str(cursor))).encode()
 
 
 def parse_checkpoint(raw, network):
@@ -168,7 +168,7 @@ def parse_checkpoint(raw, network):
         raise ValueError('bounded public checkpoint required')
     value = _flat_json(raw)
     if (set(value) != {'format','version','network','next'} or value['format'] != SWEEP_FORMAT
-            or type(value['version']) is not int or value['version'] != 2 or value['network'] != network):
+            or type(value['version']) is not int or value['version'] != 1 or value['network'] != network):
         raise ValueError('checkpoint schema/network mismatch')
     cursor = _decimal(value['next'],32)
     sweep_checkpoint(network,cursor)

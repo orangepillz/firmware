@@ -57,8 +57,7 @@ def _root(state, wid):
             account = candidate
             break
     if account is None: raise ValueError('wallet is not enrolled in current authority history')
-    if account['context'][:2] == b'\x00\x01': return root_for_active()
-    from pqsb_v2_policy import signing_root
+    from pqsb_policy import signing_root
     return signing_root(state, account['context'] + bytes(9))
 
 
@@ -127,13 +126,11 @@ def export_batch(wallet_id, role, indices):
             raise ValueError('vault index has not been committed by fresh PIN authentication')
         result = None
         for index in ordered:
-            purpose = None
-            if account['context'][:2] == b'\x00\x02':
-                from pqsb_v2_policy import allocated_public_purpose
-                purpose = allocated_public_purpose(state, wid, role_code, index)
+            from pqsb_policy import allocated_public_purpose
+            purpose = allocated_public_purpose(state, wid, role_code, index)
             material = derive.derive(root, account['context'] + bytes((role_code,)) + index.to_bytes(8, 'big'))
             try:
-                batch = material.public_batch(purpose=purpose) if purpose else material.public_batch()
+                batch = material.public_batch(purpose=purpose)
                 if _wid(batch['wallet_id']) != wid:
                     raise ValueError('derived public identity differs from enrolled wallet')
                 if result is None:

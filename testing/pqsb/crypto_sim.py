@@ -49,7 +49,9 @@ with open(bundle) as stream:
                     case = record['case']
                     claim = case['claim']
                     claim['digests'] = [tuple(unhexlify(v) for v in pair) for pair in claim['digests']]
-                    result = c.complete(material,transaction(),100000,claim,layout,scratch=scratch)
+                    import pqsb_psbt
+                    tx=pqsb_psbt.parse_unsigned(unhexlify(case['transaction']))
+                    result = c.complete(material,tx,100000,claim,layout,scratch=scratch)
                     assert hexlify(result['raw']).decode() == case['reference_raw']
                     print('native full-profile completion PASS',layout.construction,layout.profile)
                     del case,claim,result

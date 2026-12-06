@@ -24,21 +24,21 @@ class V1(lifecycle.SignerTests):
 
 class Versions(V1):
     # Avoid running inherited tests twice; added methods alone are selected below.
-    def setup_v2(self, construction="segwit-pins", network="regtest", change=False):
+    def setup_protocol(self, construction="segwit-pins", network="regtest", change=False):
         from qsb2.coldcard import payment
-        self.root[:]=D.root_from_binary_seed(bytes.fromhex(V['binary_seed_hex']),version=2)
+        self.root[:]=D.root_from_binary_seed(bytes.fromhex(V['binary_seed_hex']),version=1)
         self.source=bytearray(b's'*32)
         self.session.tmp_value=None
         self.context.source_matches_primary=lambda:True
         self.context.primary_source_binding=lambda:bytearray(self.source)
         def root(version=1):
-            if version!=2: raise ValueError('wrong v2 root')
+            if version!=1: raise ValueError('wrong root')
             value=bytearray(self.root);self.roots.append(value);return value
         self.context.root_for_active=root
         profile=64 if construction=='segwit-pins' else 92
-        coords=D.encode_coordinates(network,construction,profile,bytes(32),'receive',0,version=2)
+        coords=D.encode_coordinates(network,construction,profile,bytes(32),'receive',0,version=1)
         tag=D.wallet_tag(self.root,coords)
-        state,wid=J.enroll_v2(J.provision(bytes(self.source),1),bytes(range(12)),7,network,construction,profile,0,tag,tag)
+        state,wid=J.enroll(J.provision(bytes(self.source),1),bytes(range(12)),7,network,construction,profile,0,tag,tag)
         state,_=J.allocate(state,wid,0)
         material=D.derive(self.root,coords)
         try: batch=material.public_batch(purpose='allocated')
@@ -60,9 +60,9 @@ class Versions(V1):
         self.flash.slots[1]=b'\xff'*J.SIZE
         self.manager.normal=True
         return state
-    def test_v2_lifecycle_and_exact_reexport(self):
-        self.setup_v2()
-        op=self.found();self.assertEqual(op.version,2)
+    def test_protocol_lifecycle_and_exact_reexport(self):
+        self.setup_protocol()
+        op=self.found();self.assertEqual(op.version,1)
         with self.assertRaises(AttributeError): op.version=1
         op.prepare_commit();self.login()
         self.context.source_matches_primary=lambda:False
@@ -70,20 +70,20 @@ class Versions(V1):
         self.context.source_matches_primary=lambda:True
         self.assertTrue(op.committed())
         raw=self.signer.export(self.fixture.wid,0,0)
-        self.assertEqual(P.peek_version(raw),2)
+        self.assertEqual(P.peek_version(raw),1)
         self.assertEqual(raw,self.signer.export(self.fixture.wid,0,0))
         self.context.source_matches_primary=lambda:False
         with self.assertRaises(ValueError):self.signer.export(self.fixture.wid,0,0)
         with self.assertRaises(ValueError):op.committed()
-    def test_v2_no_provenance_no_root_or_search(self):
-        state=self.setup_v2();state.pop('provenance')
+    def test_protocol_no_provenance_no_root_or_search(self):
+        state=self.setup_protocol();state.pop('provenance')
         self.manager.current=lambda:types.SimpleNamespace(state=state,epoch=7)
         before=len(self.roots)
         with self.assertRaises(ValueError):self.signer.Signing(self.raw)
         self.assertEqual(len(self.roots),before)
         self.assertFalse(self.engines[-1].borrowed)
-    def test_v2_source_change_blocks_approval_and_completion(self):
-        self.setup_v2();op=self.signer.Signing(self.raw)
+    def test_protocol_source_change_blocks_approval_and_completion(self):
+        self.setup_protocol();op=self.signer.Signing(self.raw)
         self.context.source_matches_primary=lambda:False
         with self.assertRaises(ValueError):op.approve(op.binding)
         self.assertEqual(op.phase,'closed')
@@ -92,25 +92,25 @@ class Versions(V1):
         with self.assertRaises(ValueError):op.prepare_commit()
         self.assertEqual(op.phase,'closed');self.assertIsNone(self.manager.pending)
     def test_version_and_coordinate_mismatch(self):
-        state=self.setup_v2();psbt=P.PSBT.parse(self.raw)
-        self.assertEqual(P.peek_version(self.raw),2)
-        request=P.validate(self.raw,state,self.root,'regtest',expected_version=2)
+        state=self.setup_protocol();psbt=P.PSBT.parse(self.raw)
+        self.assertEqual(P.peek_version(self.raw),1)
+        request=P.validate(self.raw,state,self.root,'regtest',expected_version=1)
         from qsb2.coldcard.payment import inspect_request
         self.assertEqual(request.binding.hex(),inspect_request(self.raw)['binding'])
-        with self.assertRaises(ValueError):P.validate(self.raw,state,self.root,'regtest',expected_version=1)
-        psbt.inputs[0][P.proprietary(1)]=b'\0\1'+request.coordinates[2:]
+        with self.assertRaises(ValueError):P.validate(self.raw,state,self.root,'regtest',expected_version=2)
+        psbt.inputs[0][P.proprietary(1)]=b'\0\2'+request.coordinates[2:]
         psbt.global_map[P.proprietary(2)]=P.request_binding(psbt)
         with self.assertRaisesRegex(ValueError,'version mismatch'):P.validate(psbt.serialize(),state,self.root,'regtest')
-    def test_v2_both_constructions_networks_and_change_version(self):
+    def test_protocol_both_constructions_networks_and_change_version(self):
         from qsb2.coldcard.payment import inspect_request
         for construction in ('segwit-pins','legacy'):
             for network in ('main','regtest'):
-                state=self.setup_v2(construction,network,change=True)
-                request=P.validate(self.raw,state,self.root,network,expected_version=2)
+                state=self.setup_protocol(construction,network,change=True)
+                request=P.validate(self.raw,state,self.root,network,expected_version=1)
                 self.assertEqual(request.binding.hex(),inspect_request(self.raw)['binding'])
-                self.assertEqual(request.change[:2],b'\0\2')
+                self.assertEqual(request.change[:2],b'\0\1')
                 psbt=P.PSBT.parse(self.raw)
-                psbt.outputs[1][P.proprietary(1)]=b'\0\1'+request.change[2:]
+                psbt.outputs[1][P.proprietary(1)]=b'\0\2'+request.change[2:]
                 psbt.global_map[P.proprietary(2)]=P.request_binding(psbt)
                 with self.assertRaisesRegex(ValueError,'change coordinate version'):
                     P.validate(psbt.serialize(),state,self.root,network)
@@ -148,7 +148,7 @@ if __name__=='__main__':
     lifecycle.V=V;lifecycle.C=C
     # Load actual policy after lifecycle creates its actual coordinator.
     def lifecycle_load(name):
-        if name=='pqsb_signer':sys.modules['pqsb_v2_policy']=load('pqsb_v2_policy')
+        if name=='pqsb_signer':sys.modules['pqsb_policy']=load('pqsb_policy')
         return load(name)
     lifecycle.load=lifecycle_load
     suite=unittest.defaultTestLoader.loadTestsFromTestCase(V1)
@@ -156,7 +156,7 @@ if __name__=='__main__':
         if name.startswith('test_'):suite.addTest(Versions(name))
     success=unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
     if args.simulator:
-        code = "import sys; sys.path.insert(0,%r); import pqsb_psbt as p; key=p.proprietary(1); raw=p.MAGIC+p.compact(len(key))+key+b'\\x02\\x00\\x02'+b'\\x01\\xfa'+p.compact(40000)+b'x'*40000+b'\\x00'; assert p.peek_version(raw,maximum=p.MAX_BYTES)==2; print('PASS native512 large-value version peek')" % str(DRAFT/'shared')
+        code = "import sys; sys.path.insert(0,%r); import pqsb_psbt as p; key=p.proprietary(1); raw=p.MAGIC+p.compact(len(key))+key+b'\\x02\\x00\\x01'+b'\\x01\\xfa'+p.compact(40000)+b'x'*40000+b'\\x00'; assert p.peek_version(raw,maximum=p.MAX_BYTES)==1; print('PASS native512 large-value version peek')" % str(DRAFT/'shared')
         subprocess.run([str(args.simulator.resolve()),'-X','heapsize=512K','-c',code],check=True)
     if args.consensus_verifier:
         import test_crypto as crypto_tests
