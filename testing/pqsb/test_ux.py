@@ -45,7 +45,11 @@ class UXTests(unittest.TestCase):
         choices=iter([0,0])
         async def choose(*args):return next(choices)
         async def yes(*args):return True
-        self.ui._choose=choose;self.ui._confirm=yes;self.ui._guard=lambda:'regtest'
+        prompts=[]
+        async def confirm(message):
+            prompts.append(message)
+            return True
+        self.ui._choose=choose;self.ui._confirm=confirm;self.ui._guard=lambda:'regtest'
         self.ui.fresh_pin=yes
         calls=[]
         self.manager.prepare_enrollment=lambda *a,**kw:calls.append((a,kw))
@@ -53,6 +57,8 @@ class UXTests(unittest.TestCase):
                 pqsb_journal=types.SimpleNamespace(is_erased=lambda b:True)):
             self.run_async(self.ui._enroll())
         self.assertEqual(calls,[(('regtest','segwit-pins',64),{'version':1})])
+        self.assertIn('PQSB v1: seed/passphrase-only discovery',prompts[0])
+        self.assertNotIn('Version 2',prompts[0])
 
 
     def test_large_bare_script_fingerprint_avoids_address_renderer(self):
