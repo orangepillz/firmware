@@ -8,6 +8,11 @@ passing results or permission to substitute an intermediate build. The
 `artifact-manifest.schema.json` describes the record structure. Schema validation
 checks structure, not the truth of build, signature or test claims.
 
+For a structure check, install `jsonschema==4.23.0` in the isolated build
+environment and validate the generated record with `jsonschema.validate(record,
+schema)`. This is separate from the cryptographic artifact verifier and cannot
+turn pending or false observations into a qualified artifact.
+
 Record the following from the exact final checkouts and build:
 
 1. **Source pair:** actual fork URLs, full firmware and companion commits,

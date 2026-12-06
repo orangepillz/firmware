@@ -5,6 +5,28 @@ Use the build procedure in
 files with a generated external compatibility manifest. The checked-in pending
 manifest template is an unfilled record, not a completed firmware artifact.
 
+## Manual installation (not performed by these tests)
+
+After independently checking the delivered manifest and development signature,
+copy the inspected **Q1 `firmware-signed.dfu`** onto microSD. On a Q with adequate
+power, choose **Advanced/Tools → Upgrade Firmware → From MicroSD**, select that
+file, and compare the displayed version/date with the manifest. The device's
+key-0 prompt warns that the firmware is signed by an external contributor, not
+Coinkite. Installation requires the operator's explicit on-device approval;
+the existing checksum, signature and bootloader checks remain active.
+
+Use the firmware-only DFU, not unsigned build parts or a factory/bootloader image.
+The retained upstream [developer instructions](../../README.md#building-the-firmware)
+also describe USB loading. Neither loading method was exercised on physical
+hardware for this delivery, and the automated reproduction commands do not flash
+a device. After a deliberate installation, **Upgrade Firmware → Show Version**
+checks the reported version; this does not replace file/signature verification.
+
+Keep existing seed/passphrase backups and trusted signing history. Reinstalling
+firmware or restoring words does not recreate missing PQSB one-time authority.
+An existing ordinary wallet remains usable, but fresh v2 provenance requires the
+new-wallet installation flow described below; an upgrade alone cannot grant it.
+
 ## Implemented parameter support
 
 | Construction | Supported profiles | Networks |
