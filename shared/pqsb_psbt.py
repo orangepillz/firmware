@@ -544,6 +544,9 @@ def finalized_psbt(request, final_tx, unlocking):
         raise ValueError('final transaction outside search policy')
     if type(unlocking) is not bytes or not unlocking:
         raise ValueError('missing final unlocking bytes')
+    # The independently parsed comparison transaction is no longer needed.
+    # Its Legacy change script is large; release it before joining final bytes.
+    del original
     maps = [dict(x) for x in request.psbt.inputs]
     global_map = dict(request.psbt.global_map)
     global_map[b'\x00'] = serialize_unsigned(final_tx)
