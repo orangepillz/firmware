@@ -134,7 +134,7 @@ read-only result re-export passed. Search took 3.896 seconds on the host includi
 test pause/resume; the complete run took 35.849 seconds. Collected GC samples after
 commit were 315,072 bytes allocated / 203,008 free, not a peak measurement or Q
 hardware performance claim. The reviewed Q build passed with text 1,275,052, data 188
-and BSS 27,484 bytes; final development-signed artifacts remain F7 work.
+and BSS 27,484 bytes; the final development-signed artifact is recorded in [delivery-record.md](delivery-record.md).
 
 The full Legacy92 regtest GUI run also passed at 512 KiB on reviewed code
 `7e8a9da29c46e272008735ec65c80ec75559c663`: 20,458-byte request,
