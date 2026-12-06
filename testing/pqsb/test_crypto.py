@@ -53,6 +53,36 @@ class CryptoTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'repeated vault commitment'):
             S.build(material)
 
+    def test_commitment_dimensions_rejected_before_entry_iteration(self):
+        class NoEntries(list):
+            def __iter__(self):
+                raise AssertionError('commitment comparison before shape rejection')
+        for change in ('row-count', 'row-size', 'aux-size'):
+            material, _ = self.material(legacy=True)
+            material.commitments = [NoEntries(row) for row in material.commitments]
+            if change == 'row-count':
+                material.commitments.append(NoEntries([]))
+            elif change == 'row-size':
+                material.commitments[-1].append(b'x' * 20)
+            else:
+                material.aux_commitments.append(b'x' * 20)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'shape'):
+                S.build(material)
+
+    def test_commitment_type_length_der_and_aux_duplicate_rejected(self):
+        der = bytes([48, 17, 2, 1, 1, 2, 12]) + b'\x01' * 12 + b'\x01'
+        self.assertEqual(len(der), 20)
+        self.assertTrue(D._strict_der(der))
+        for value, reason in ((bytearray(20), 'twenty'), (b'x' * 19, 'twenty'), (der, 'DER')):
+            material, _ = self.material(legacy=True)
+            material.aux_commitments[-1] = value
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                S.build(material)
+        material, _ = self.material(legacy=True)
+        material.aux_commitments[-1] = material.aux_commitments[0]
+        with self.assertRaisesRegex(ValueError, 'repeated vault commitment'):
+            S.build(material)
+
     def test_public_reconstruction_wipes_secrets_before_building(self):
         material, vector = self.material(legacy=True)
         original = S.build
