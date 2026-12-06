@@ -2,7 +2,8 @@
 
 Status: firmware F1–F5 and companion C0–C2 are merged. Enumerable v2 replacement-device discovery
 has passed its isolated regtest acceptance; companion R-C and firmware R-Q are merged.
-F6 acceptance is merged; F7 final artifact delivery is in progress. Original requirements are preserved
+F6 acceptance is merged; the F7 Q development artifact is built and independently
+qualified. [PR 8](https://github.com/orangepillz/firmware/pull/8) records final delivery review. Original requirements are preserved
 in [requirements.md](requirements.md). The [deterministic wallet / watch-only /
 PSBT / BBQr amendment](amendment-deterministic-watch-only.md) supersedes conflicting
 original options: BIP39 deterministic recovery, genuine PSBT and two-way BBQr are
@@ -59,7 +60,7 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 | 4 | Crypto engine, PQSB PSBT parsing and independent authorization | Both constructions; real PSBT field preservation/finalization; reject fake change and invalid search edits; Q target fit | [PR 4](https://github.com/orangepillz/firmware/pull/4) merged `f48fdd15`; CLEAN review of `4feb059b`; both native signing lifecycles at 512 KiB, all 26 crypto vectors, Q build and hosted checks passed |
 | 5 | Q flow and required BBQr send/receive | Actual P PSBT scans and signed P/T export; bounded multipart handling, microSD and progress/resume | [PR 5](https://github.com/orangepillz/firmware/pull/5) rebase-merged `b91f5005`; CLEAN review `8ef5e3ac`; both full frozen 512 KiB GUI workflows, offline mainnet SegWit, 86 focused tests, 10 crypto tests, Q build and hosted jobs passed |
 | 6 | Joint regtest, adversarial and wallet regressions | Deterministic recovery -> public import -> funding discovery -> PSBT -> actual BBQr -> Q signing -> reconciliation -> Core acceptance/mining; irreversible state | [PR 7](https://github.com/orangepillz/firmware/pull/7) rebase-merged `9245f21c`; final CLEAN `897b0cc7`; bounded subprocess cleanup and v1-mode findings fixed; both current-build regtest flows, recovery, ordinary wallet and upstream regression evidence retained in `testing/pqsb/evidence/` |
-| 7 | Mainnet offline verification and Q artifact | Complete network handling, development-signed Q artifact with provenance/hash, usage and recovery docs | Offline SegWit/Legacy mainnet acceptance passed; final artifact package in progress |
+| 7 | Mainnet offline verification and Q artifact | Complete network handling, development-signed Q artifact with provenance/hash, usage and recovery docs | [PR 8](https://github.com/orangepillz/firmware/pull/8); offline mainnet acceptance passed; key-0 Q1 artifact built at reviewed `3ac9d546`, signature/DFU/unsigned-part checks passed; see [delivery record](delivery-record.md) |
 
 ### Companion sequence and authoritative protocol
 
@@ -72,16 +73,15 @@ No upstream PRs, mainnet broadcasts, physical flashing, or releases are authoriz
 | R-Q | Firmware: v2 derivation and replacement-Q discovery | Different UID/fresh journal reproduces identities/scripts from seed/passphrase only; no signing authority from rescan | [PR 6](https://github.com/orangepillz/firmware/pull/6) rebase-merged `8ef1ee39`; final CLEAN review `0135abae`; [recovery policy and acceptance evidence](recovery-v2.md); full replacement recovery, native 52-vector, context/authority/PSBT/UI tests and Q build pass. Independent CLEAN at `8c878e48`; full current-build SegWit/Legacy regtest and offline mainnet flows pass; 29 upstream BIP39 regressions and Q build/RNG checks pass |
 
 The authoritative specification lives in the PQSB fork under
-`pqai-btc-everything/implementation-app/docs/coldcard-protocol/`; firmware will
-pin C0 `e68db54b65a94b11eb94c6bc03d437000079ed3e` and fixture hashes in `test_derivation.py`. No independent competing format definitions.
+`pqai-btc-everything/implementation-app/docs/coldcard-protocol/`; firmware pins C0 `e68db54b65a94b11eb94c6bc03d437000079ed3e` and fixture hashes in `test_derivation.py`. No independent competing format definitions.
 Record compatible commit pairs and dependent PR URLs before calling integration
-complete. Current compatible signing-fixture pair: firmware
+complete. Historical C2 signing-fixture pair: firmware
 `f48fdd157b114b246ea09674416ac5a201651f76` / companion
 `02963c1c340d5dc36bf4165f127024f10e9fa4e2`. C2 recreates both native F4
 requests byte-for-byte and independently verifies their returned P/T results.
 Its Chrome tests use actual rendered QR and fake-video camera capture; Core
-payment observations there are synthetic. Full Q UX and live-chain spending
-remain distinct F5/F6 gates.
+payment observations there are synthetic. Full Q UX and live-chain spending subsequently passed the distinct F5/F6 gates;
+the final source/binary pairs are in [delivery-record.md](delivery-record.md).
 
 ## Concrete integration points
 
@@ -131,7 +131,7 @@ PSBT checks. Genuine PSBTv0 is required: standard UTXO/transaction/finalization 
 plus versioned namespaced proprietary metadata at every necessary scope. Do not
 encode JSON as PSBT or put witnesses into ECDSA partial-signature fields.
 
-## Implemented protocol support; final acceptance pending
+## Implemented protocol support
 
 | Construction | Networks | Reference parameter levels | Operational requirement |
 | --- | --- | --- | --- |
@@ -145,7 +145,7 @@ No performance promise follows from host GPU benchmarks. Default SegWit 80 has
 about 2^31.79 expected trials; Legacy 124 has about 2^28.71, with different per-trial
 work. Q throughput remains unmeasured.
 
-## Evidence and open gates
+## Evidence and remaining limits
 
 See [security-architecture.md](security-architecture.md) for the amended boundary
 and unresolved authority/recovery policy, and [feasibility.md](feasibility.md)
@@ -163,7 +163,7 @@ the production signing gates merely by compiling.
   Native ARM GNU 15.3.Rel2 build and development signature verification passed.
 - Native feasibility: 8 tests / 17,232 predicate comparisons passed; optional
   simulator bridge smoke passed; opt-in Q build and RNG checks passed. Default
-  Q build excludes the probe. Full search and physical Q performance are unmeasured.
+  Q build excludes the probe. Full native searches subsequently passed F4–F7; physical Q performance remains unmeasured.
 - Deterministic recovery cannot establish missing disclosure history. V2 original
   authority requires fresh device-generated seed provenance and authenticated local
   history; restored seeds remain discovery-only. The seed-only discovery amendment
@@ -172,7 +172,7 @@ the production signing gates merely by compiling.
   journal fault models and frozen Q workflows have passed their recorded gates;
   replacement-device acceptance passed at the exact pair recorded in recovery-v2.md.
   Live v2 Legacy signing also passed at `8c878e48`, including offline mainnet.
-  Portable acceptance is merged; the final firmware artifact remains outstanding;
+  Portable acceptance is merged and the final development artifact is qualified;
   independent review is repeated after each source change.
 
 This record must be updated with each actual PR, reviewed head, validation result,

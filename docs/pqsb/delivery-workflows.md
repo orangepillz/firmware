@@ -196,5 +196,5 @@ SE, flash, external PSRAM and scanner transport were explicit simulator models.
 They do not validate physical Q performance, optics or power-cut durability.
 Live regtest and ordinary-wallet results are separate acceptance records covered
 by [the integration tests](../../testing/pqsb/INTEGRATION.md), not inferred from
-these offline transactions. A signed Q firmware artifact must still be produced
-and qualified through the external delivery manifest.
+these offline transactions. The qualified development build is identified in [delivery-record.md](delivery-record.md)
+and its generated external artifact manifest.
