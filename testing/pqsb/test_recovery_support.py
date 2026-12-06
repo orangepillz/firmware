@@ -18,7 +18,8 @@ class HarnessTests(unittest.TestCase):
             '--companion', 'unused', '--consensus-verifier', 'unused', '--derivation-version', '1'],
             capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 2)
-        self.assertIn('invalid choice: 1', result.stderr)
+        self.assertIn('--derivation-version', result.stderr)
+        self.assertIn('invalid choice', result.stderr)
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX process termination semantics')
     def test_hung_rpc_and_ignored_terminate_reach_bounded_kill(self):
